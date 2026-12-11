@@ -14,7 +14,7 @@
 correlates findings with real threat intelligence (AlienVault OTX), computes composite risk scores,
 and presents actionable insights via a professional dashboard with PDF incident reports.**
 
-[Live Demo](LINK_HERE) | [Quick Start](#-quick-start) | [Results](#-results-unsw-nb15) | [Architecture](#-architecture)
+[Live Demo](https://threatpulse.streamlit.app) | [Quick Start](#-quick-start) | [Results](#-results-unsw-nb15) | [Architecture](#-architecture)
 
 </div>
 
@@ -297,7 +297,7 @@ The app is configured for Streamlit Cloud deployment:
 5. Deploy - the app runs in demo mode with synthetic data
 6. UNSW-NB15 metrics are shown from pre-computed `docs/results/metrics.json`
 
-Replace `LINK_HERE` in this README with your Streamlit Cloud URL once deployed.
+Replace `https://threatpulse.streamlit.app` in this README with your Streamlit Cloud URL once deployed.
 
 ---
 
