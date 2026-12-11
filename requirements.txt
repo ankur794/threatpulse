@@ -1,0 +1,16 @@
+# Requirements for Streamlit Community Cloud deployment
+# Only includes what the dashboard needs to run
+streamlit>=1.28,<2.0
+pandas>=2.0,<3.0
+numpy>=1.24,<3.0
+scikit-learn>=1.3,<2.0
+xgboost>=2.0,<4.0
+plotly>=5.17,<7.0
+fpdf2>=2.7,<3.0
+shap>=0.42,<1.0
+loguru>=0.7,<1.0
+pydantic-settings>=2.0,<3.0
+python-dotenv>=1.0,<2.0
+requests>=2.31,<3.0
+OTXv2>=1.5,<2.0
+joblib>=1.3,<2.0

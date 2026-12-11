@@ -10,11 +10,11 @@
 [![scikit-learn](https://img.shields.io/badge/scikit--learn-F7931E?style=for-the-badge&logo=scikit-learn&logoColor=white)](https://scikit-learn.org)
 [![License](https://img.shields.io/badge/License-MIT-green?style=for-the-badge)](LICENSE)
 
-**A production-grade cybersecurity platform that detects network anomalies using two-stage ML,
+**An end-to-end prototype cybersecurity platform that detects network anomalies using two-stage ML,
 correlates findings with real threat intelligence (AlienVault OTX), computes composite risk scores,
 and presents actionable insights via a professional dashboard with PDF incident reports.**
 
-[Quick Start](#-quick-start) | [Architecture](#-architecture) | [Dashboard](#-dashboard) | [Tech Stack](#-tech-stack)
+[Live Demo](LINK_HERE) | [Quick Start](#-quick-start) | [Results](#-results-unsw-nb15) | [Architecture](#-architecture)
 
 </div>
 
@@ -22,12 +22,55 @@ and presents actionable insights via a professional dashboard with PDF incident 
 
 ## Highlights
 
-- **Two-Stage ML Detection** - Isolation Forest catches novel anomalies, XGBoost classifies 6 known attack types
+- **Two-Stage ML Detection** - Isolation Forest catches novel anomalies, XGBoost classifies attack types
 - **Real Threat Intelligence** - AlienVault OTX integration with SQLite caching and graceful degradation
 - **Composite Risk Scoring** - 4-signal weighted score (anomaly + classification + intel + frequency) mapped to SOC severity levels
 - **Professional Dashboard** - Dark-themed Streamlit app with 5 interactive pages, Plotly visualizations, and real-time filters
 - **PDF Incident Reports** - Executive summaries, full incident reports, and top threats reports for stakeholders
-- **Demo Mode** - Works fully out of the box with synthetic data - no API keys or datasets required
+- **Honest Evaluation** - Trained and tested on [UNSW-NB15](https://research.unsw.edu.au/projects/unsw-nb15-dataset) with real metrics reported below
+- **Demo Mode** - Works out of the box with synthetic data for UI exploration (no downloads needed)
+
+---
+
+## Data Modes
+
+ThreatPulse supports two data modes:
+
+| Mode | Command | Purpose |
+|------|---------|---------|
+| **Demo (synthetic)** | `--data synthetic` | Pre-generated data for UI exploration. ML accuracy is artificially high (~100%) because synthetic features have no overlap between classes. **Not representative of real performance.** |
+| **Real (UNSW-NB15)** | `--data unsw` | Official UNSW-NB15 dataset for honest model evaluation. Metrics in this README come from this mode. |
+
+---
+
+## Results (UNSW-NB15)
+
+Evaluated on the official UNSW-NB15 test set (82,332 samples). The model was trained on the
+official training set (175,341 samples) with no data leakage. Class imbalance was handled
+with balanced sample weights (`sklearn.utils.class_weight`).
+
+### Classification (XGBoost)
+
+| Class | Precision | Recall | F1-Score | Support |
+|-------|-----------|--------|----------|---------|
+| DoS | 0.379 | 0.361 | 0.370 | 4,089 |
+| Exploits | 0.760 | 0.647 | 0.699 | 11,132 |
+| Fuzzers | 0.256 | 0.639 | 0.366 | 6,062 |
+| Generic | 0.998 | 0.972 | 0.985 | 18,871 |
+| Normal | 0.980 | 0.635 | 0.771 | 37,000 |
+| Other | 0.124 | 0.601 | 0.205 | 1,682 |
+| Reconnaissance | 0.881 | 0.840 | 0.860 | 3,496 |
+
+**Overall accuracy: 0.7083** | **Macro F1: 0.6078** | **Weighted F1: 0.7525**
+
+### Anomaly Detection (Isolation Forest)
+
+- Trained on Normal flows only (semi-supervised)
+- **ROC-AUC (Normal vs Attack): 0.7806**
+
+### Confusion Matrix
+
+![Confusion Matrix](docs/results/confusion_matrix.png)
 
 ---
 
@@ -37,26 +80,26 @@ and presents actionable insights via a professional dashboard with PDF incident 
                     ThreatPulse Detection Pipeline
   ============================================================
 
-  Network Flows ──> Data Pipeline ──> ML Detection Engine
-       │                 │                    │
-   CSV/Live         Ingestion            ┌────┴────┐
-   10,000+         Preprocessing         │ Stage 1 │  Isolation Forest
-   flows/scan      Feature Eng.          │ Stage 2 │  XGBoost (6-class)
-                   23 features           └────┬────┘
-                                              │
+  Network Flows --> Data Pipeline --> ML Detection Engine
+       |                 |                    |
+   CSV/Live         Ingestion            +----+----+
+   10,000+         Preprocessing         | Stage 1 |  Isolation Forest
+   flows/scan      Feature Eng.          | Stage 2 |  XGBoost (multi-class)
+                                         +----+----+
+                                              |
                                               v
-                   Threat Intel ──────> Risk Scoring Engine
-                       │                      │
+                   Threat Intel -------> Risk Scoring Engine
+                       |                      |
                    AlienVault OTX         4-Signal Composite
-                   SQLite Cache           ┌─────────────────┐
-                   IP Correlation         │ Anomaly    30%  │
-                                          │ Classify   25%  │
-                                          │ Intel      25%  │
-                                          │ Frequency  20%  │
-                                          └────────┬────────┘
-                                                   │
+                   SQLite Cache           +-----------------+
+                   IP Correlation         | Anomaly    30%  |
+                                          | Classify   25%  |
+                                          | Intel      25%  |
+                                          | Frequency  20%  |
+                                          +--------+--------+
+                                                   |
                                                    v
-                                          Alert Manager ──> Dashboard
+                                          Alert Manager --> Dashboard
                                           Deduplication     5 Pages
                                           Severity Map      PDF Reports
 ```
@@ -68,15 +111,24 @@ and presents actionable insights via a professional dashboard with PDF incident 
 | **1. Anomaly Detection** | Isolation Forest (200 trees) | Catch novel/unknown threats | Anomaly score [0,1] |
 | **2. Classification** | XGBoost (300 trees, depth 8) | Identify known attack types | Class + confidence |
 
-### Attack Types Detected
+### UNSW-NB15 Attack Category Mapping
 
-| Attack | Description | Key Indicators |
-|--------|------------|----------------|
-| **DDoS** | Distributed Denial of Service | High fwd packets, short duration, SYN floods |
-| **PortScan** | Network reconnaissance | Ultra-short flows, sequential ports, SYN-only |
-| **BruteForce** | Credential stuffing | Auth ports (22/3389), repeated connections, RST flags |
-| **Botnet** | C2 communication | Long duration, uncommon ports, periodic beaconing |
-| **WebAttack** | SQLi/XSS/Path traversal | HTTP ports, high PSH flags, large payloads |
+The [UNSW-NB15 dataset](https://research.unsw.edu.au/projects/unsw-nb15-dataset) has 9 attack
+categories plus Normal traffic. We group the rare categories (each <2,700 samples) for
+meaningful per-class metrics:
+
+| UNSW-NB15 Category | Our Class | Training Samples (approx) |
+|---------------------|-----------|---------------------------|
+| Normal | Normal | ~56,000 |
+| Generic | Generic | ~40,000 |
+| Exploits | Exploits | ~33,000 |
+| Fuzzers | Fuzzers | ~18,000 |
+| DoS | DoS | ~12,000 |
+| Reconnaissance | Reconnaissance | ~10,000 |
+| Analysis | **Other** | ~2,000 |
+| Backdoor | **Other** | ~1,700 |
+| Shellcode | **Other** | ~1,100 |
+| Worms | **Other** | ~130 |
 
 ### Composite Risk Scoring
 
@@ -93,29 +145,40 @@ and presents actionable insights via a professional dashboard with PDF incident 
 
 ## Quick Start
 
+### Demo Mode (no downloads needed)
+
 ```bash
-# Clone and install
 git clone https://github.com/ankur794/threatpulse.git
 cd threatpulse
 pip install -e ".[dev]"
 
-# Generate sample data (10,000 synthetic network flows)
-python scripts/generate_sample_data.py
-
-# Train ML models (Isolation Forest + XGBoost)
-python scripts/train_models.py
-
-# Run detection pipeline
-python scripts/run_detection.py
-
-# Launch the dashboard
-streamlit run dashboard/app.py
+make demo        # generate synthetic data + train + detect
+make dashboard   # launch at http://localhost:8501
 ```
 
-**Or use the Makefile:**
+### Real Evaluation (UNSW-NB15)
+
 ```bash
-make install generate train dashboard
+# 1. Get the data (see next section)
+# 2. Train and evaluate
+make unsw        # train on UNSW-NB15 + evaluate + save results
+make dashboard   # view real metrics on Analytics page
 ```
+
+### Get the Data
+
+Download the UNSW-NB15 training and testing CSVs from the
+[official source](https://research.unsw.edu.au/projects/unsw-nb15-dataset)
+or [Kaggle](https://www.kaggle.com/datasets/mrwellsdavid/unsw-nb15):
+
+```bash
+mkdir -p data/raw/unsw_nb15/
+# Place these files:
+#   data/raw/unsw_nb15/UNSW_NB15_training-set.csv
+#   data/raw/unsw_nb15/UNSW_NB15_testing-set.csv
+```
+
+> `data/raw/` is in `.gitignore` - the dataset is not committed to this repo.
 
 ### Configuration
 
@@ -141,27 +204,18 @@ The dashboard provides 5 interactive pages with a dark cybersecurity theme:
 ### Overview
 KPI cards with glow effects, threat timeline, severity donut chart, attack distribution, top threat source IPs
 
-![Overview](docs/screenshots/overview.png)
-
 ### Detections
 Risk score histogram with severity thresholds, sortable detection log, flow inspector with full risk signal breakdown
-
-![Detections](docs/screenshots/detections.png)
 
 ### Threat Intel
 IP reputation lookup with threat score bar, known threat indicators table, horizontal attack source distribution
 
-![Threat Intel](docs/screenshots/threat_intel.png)
-
 ### Analytics
-Per-class precision/recall/F1 table, confusion matrix heatmap, feature importance chart, SHAP values, ROC curves
-
-![Analytics](docs/screenshots/analytics.png)
+Per-class precision/recall/F1 table, confusion matrix heatmap, feature importance chart, SHAP values, ROC curves.
+If UNSW-NB15 evaluation results are available, they are displayed in a separate "Real Evaluation" section.
 
 ### Reports
 PDF report generation (Executive Summary, Full Incident, Top Threats), report preview with filtered metrics
-
-![Reports](docs/screenshots/reports.png)
 
 ---
 
@@ -176,7 +230,7 @@ PDF report generation (Executive Summary, Full Incident, Top Threats), report pr
 | **Data** | pandas, numpy, StandardScaler |
 | **Configuration** | pydantic-settings, python-dotenv |
 | **Logging** | loguru |
-| **Testing** | pytest (41 tests) |
+| **Testing** | pytest |
 
 ---
 
@@ -186,9 +240,11 @@ PDF report generation (Executive Summary, Full Incident, Top Threats), report pr
 threatpulse/
 ├── config/                    # Pydantic settings & loguru config
 ├── data/
-│   ├── sample/                # Pre-generated demo data
+│   ├── sample/                # Pre-generated synthetic demo data
+│   ├── raw/unsw_nb15/         # UNSW-NB15 CSVs (not committed)
 │   ├── processed/             # Detection results (auto-generated)
 │   └── cache/                 # SQLite intel cache
+├── docs/results/              # Saved UNSW-NB15 metrics + plots
 ├── models/                    # ML model wrappers & registry
 │   ├── anomaly_detector.py    # Isolation Forest wrapper
 │   ├── threat_classifier.py   # XGBoost + SHAP integration
@@ -196,6 +252,7 @@ threatpulse/
 │   └── model_registry.py      # Joblib save/load/version
 ├── src/
 │   ├── data_pipeline/         # Ingestion, preprocessing, feature engineering
+│   │   └── unsw_loader.py     # UNSW-NB15 dataset loader
 │   ├── threat_intel/          # OTX client, SQLite cache, correlator
 │   ├── detection/             # Detection orchestrator, alert manager
 │   └── reporting/             # PDF report generator + templates
@@ -204,8 +261,8 @@ threatpulse/
 │   ├── views/                 # 5 dashboard pages
 │   ├── components/            # KPI cards, charts, tables, filters
 │   └── styles/                # Dark cyber theme + custom CSS
-├── scripts/                   # CLI tools (generate, train, detect)
-└── tests/                     # 41 unit tests across all modules
+├── scripts/                   # CLI tools (generate, train, detect, evaluate)
+└── tests/                     # Unit tests across all modules
 ```
 
 ---
@@ -214,8 +271,33 @@ threatpulse/
 
 ```bash
 pytest tests/ -v
-# 41 passed, 0 failed
 ```
+
+---
+
+## Limitations
+
+- **Synthetic demo mode is not realistic.** Synthetic data has non-overlapping feature ranges per class, so models achieve near-perfect accuracy. This is for UI demonstration only.
+- **UNSW-NB15 is from 2015.** It captures traffic patterns from a decade ago. Modern network attacks (e.g., encrypted C2, cloud-based attacks) are not represented.
+- **Rare attack classes have poor metrics.** The "Other" group (Analysis, Backdoor, Shellcode, Worms) has limited training samples, which reduces precision and recall for these classes.
+- **Class imbalance.** Even with balanced sample weights, the model tends to bias toward majority classes (Normal, Generic). This is a known limitation of tree-based classifiers on imbalanced data.
+- **No live traffic capture.** ThreatPulse currently processes CSV files only. Real-time packet capture (e.g., from pcap or NetFlow) is not implemented.
+- **Single dataset evaluation.** Results are from one dataset. Real-world performance would require validation on additional datasets (e.g., CIC-IDS2017, CSE-CIC-IDS2018).
+
+---
+
+## Deployment (Streamlit Community Cloud)
+
+The app is configured for Streamlit Cloud deployment:
+
+1. Push this repo to GitHub
+2. Go to [share.streamlit.io](https://share.streamlit.io)
+3. Select your repo, branch `main`, and file `dashboard/app.py`
+4. (Optional) Add `OTX_API_KEY` in Streamlit Cloud Secrets
+5. Deploy - the app runs in demo mode with synthetic data
+6. UNSW-NB15 metrics are shown from pre-computed `docs/results/metrics.json`
+
+Replace `LINK_HERE` in this README with your Streamlit Cloud URL once deployed.
 
 ---
 

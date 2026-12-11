@@ -1,4 +1,10 @@
-"""Synthetic network flow data generator for demo mode."""
+"""Synthetic network flow data generator for demo mode.
+
+WARNING: Synthetic data is for demo/UI purposes only. It uses fixed feature
+ranges per class, so ML models trained on it will achieve near-perfect accuracy.
+These results do NOT reflect real-world performance. For honest evaluation, use
+the UNSW-NB15 dataset via `--data unsw`.
+"""
 
 import numpy as np
 import pandas as pd
@@ -9,75 +15,75 @@ from loguru import logger
 ATTACK_PROFILES = {
     "Benign": {
         "duration": (0.01, 120.0),
-        "fwd_packets": (1, 50),
-        "bwd_packets": (1, 50),
+        "fwd_packets": (1, 80),
+        "bwd_packets": (1, 60),
         "fwd_bytes": (40, 15000),
         "bwd_bytes": (40, 15000),
-        "dst_ports": [80, 443, 8080, 53, 22, 25, 110, 993, 587, 3306],
-        "syn_flag": (0, 1),
+        "dst_ports": [80, 443, 8080, 53, 22, 25, 110, 993, 587, 3306, 3389],
+        "syn_flag": (0, 3),
         "fin_flag": (0, 1),
-        "rst_flag": (0, 0),
-        "psh_flag": (0, 2),
+        "rst_flag": (0, 1),
+        "psh_flag": (0, 3),
     },
     "DDoS": {
-        "duration": (0.0, 0.5),
-        "fwd_packets": (100, 10000),
-        "bwd_packets": (0, 5),
-        "fwd_bytes": (5000, 500000),
-        "bwd_bytes": (0, 500),
-        "dst_ports": [80, 443, 53],
-        "syn_flag": (5, 100),
-        "fin_flag": (0, 0),
+        "duration": (0.001, 2.0),
+        "fwd_packets": (50, 10000),
+        "bwd_packets": (0, 10),
+        "fwd_bytes": (3000, 500000),
+        "bwd_bytes": (0, 800),
+        "dst_ports": [80, 443, 53, 8080],
+        "syn_flag": (3, 50),
+        "fin_flag": (0, 1),
         "rst_flag": (0, 5),
-        "psh_flag": (0, 1),
+        "psh_flag": (0, 2),
     },
     "PortScan": {
-        "duration": (0.0, 0.01),
-        "fwd_packets": (1, 3),
-        "bwd_packets": (0, 2),
-        "fwd_bytes": (40, 120),
-        "bwd_bytes": (0, 80),
-        "dst_ports": list(range(1, 1024)),
-        "syn_flag": (1, 3),
-        "fin_flag": (0, 0),
-        "rst_flag": (0, 2),
-        "psh_flag": (0, 0),
-    },
-    "BruteForce": {
-        "duration": (0.1, 5.0),
-        "fwd_packets": (3, 20),
-        "bwd_packets": (3, 20),
-        "fwd_bytes": (100, 2000),
-        "bwd_bytes": (100, 2000),
-        "dst_ports": [22, 3389, 21, 23, 445],
-        "syn_flag": (1, 3),
+        "duration": (0.0, 0.5),
+        "fwd_packets": (1, 5),
+        "bwd_packets": (0, 3),
+        "fwd_bytes": (40, 200),
+        "bwd_bytes": (0, 120),
+        "dst_ports": list(range(1, 1024)) + [80, 443, 8080],
+        "syn_flag": (1, 4),
         "fin_flag": (0, 1),
         "rst_flag": (0, 3),
+        "psh_flag": (0, 1),
+    },
+    "BruteForce": {
+        "duration": (0.05, 8.0),
+        "fwd_packets": (2, 25),
+        "bwd_packets": (2, 25),
+        "fwd_bytes": (80, 2500),
+        "bwd_bytes": (80, 2500),
+        "dst_ports": [22, 3389, 21, 23, 445, 80, 443],
+        "syn_flag": (1, 4),
+        "fin_flag": (0, 2),
+        "rst_flag": (0, 4),
         "psh_flag": (1, 5),
     },
     "Botnet": {
-        "duration": (10.0, 3600.0),
-        "fwd_packets": (5, 100),
-        "bwd_packets": (5, 100),
-        "fwd_bytes": (200, 10000),
-        "bwd_bytes": (200, 10000),
-        "dst_ports": [6667, 8443, 4444, 1337, 31337],
-        "syn_flag": (1, 2),
+        "duration": (5.0, 3600.0),
+        "fwd_packets": (3, 80),
+        "bwd_packets": (3, 80),
+        "fwd_bytes": (150, 12000),
+        "bwd_bytes": (150, 12000),
+        "dst_ports": [6667, 8443, 4444, 1337, 31337, 443, 80],
+        "syn_flag": (1, 3),
         "fin_flag": (0, 1),
         "rst_flag": (0, 1),
         "psh_flag": (2, 10),
     },
     "WebAttack": {
-        "duration": (0.5, 30.0),
-        "fwd_packets": (5, 50),
-        "bwd_packets": (3, 30),
-        "fwd_bytes": (500, 50000),
-        "bwd_bytes": (200, 20000),
+        "duration": (0.3, 30.0),
+        "fwd_packets": (3, 60),
+        "bwd_packets": (2, 40),
+        "fwd_bytes": (300, 50000),
+        "bwd_bytes": (150, 20000),
         "dst_ports": [80, 443, 8080, 8443],
-        "syn_flag": (1, 2),
+        "syn_flag": (1, 3),
         "fin_flag": (0, 1),
-        "rst_flag": (0, 1),
-        "psh_flag": (3, 15),
+        "rst_flag": (0, 2),
+        "psh_flag": (2, 15),
     },
 }
 
@@ -180,5 +186,5 @@ def generate_flows(
         })
 
     df = pd.DataFrame(rows).sort_values("timestamp").reset_index(drop=True)
-    logger.info(f"Generated {len(df)} synthetic flows: {df['label'].value_counts().to_dict()}")
+    logger.info(f"Generated {len(df)} synthetic demo flows: {df['label'].value_counts().to_dict()}")
     return df

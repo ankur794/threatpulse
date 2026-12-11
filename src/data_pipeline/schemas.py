@@ -7,12 +7,24 @@ from typing import Optional
 
 
 class AttackType(str, Enum):
+    """Synthetic demo mode attack types."""
     BENIGN = "Benign"
     DDOS = "DDoS"
     PORTSCAN = "PortScan"
     BRUTEFORCE = "BruteForce"
     BOTNET = "Botnet"
     WEBATTACK = "WebAttack"
+
+
+class UNSWAttackType(str, Enum):
+    """UNSW-NB15 attack categories (7-class grouping)."""
+    NORMAL = "Normal"
+    DOS = "DoS"
+    EXPLOITS = "Exploits"
+    FUZZERS = "Fuzzers"
+    GENERIC = "Generic"
+    RECONNAISSANCE = "Reconnaissance"
+    OTHER = "Other"  # Analysis + Backdoor + Shellcode + Worms
 
 
 class Severity(str, Enum):

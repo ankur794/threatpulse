@@ -1,17 +1,81 @@
-"""Analytics page — confusion matrix, feature importance, SHAP, ROC curves."""
+"""Analytics page — confusion matrix, feature importance, SHAP, ROC curves, real evaluation."""
 
+import json
 import streamlit as st
 import pandas as pd
 import numpy as np
+from pathlib import Path
 from sklearn.metrics import roc_curve, auc
 from sklearn.preprocessing import label_binarize
 
 from dashboard.components.charts import confusion_matrix_heatmap, feature_importance_chart, roc_curve_chart
 from dashboard.styles.theme import PLOTLY_TEMPLATE
 
+RESULTS_DIR = Path(__file__).resolve().parent.parent.parent / "docs" / "results"
+
+
+def _render_real_evaluation():
+    """Show saved UNSW-NB15 evaluation results (pre-computed metrics + images)."""
+    metrics_path = RESULTS_DIR / "metrics.json"
+    cm_path = RESULTS_DIR / "confusion_matrix.png"
+    roc_path = RESULTS_DIR / "anomaly_roc.png"
+
+    if not metrics_path.exists():
+        st.info(
+            "No UNSW-NB15 evaluation results found. "
+            "To generate them, download the dataset and run:\n\n"
+            "```bash\n"
+            "python scripts/train_models.py --data unsw\n"
+            "python scripts/evaluate_unsw.py\n"
+            "```"
+        )
+        return
+
+    with open(metrics_path) as f:
+        metrics = json.load(f)
+
+    st.markdown("---")
+    st.subheader("Real Evaluation (UNSW-NB15 Test Set)")
+    st.caption(
+        "These metrics are from the official UNSW-NB15 test set (82,332 samples). "
+        "The model was trained on the official training set with no data leakage. "
+        "Class imbalance was handled with balanced sample weights."
+    )
+
+    # KPI row
+    col1, col2, col3, col4 = st.columns(4)
+    col1.metric("Accuracy", f"{metrics['accuracy']:.4f}")
+    col2.metric("Macro F1", f"{metrics['macro_f1']:.4f}")
+    col3.metric("Weighted F1", f"{metrics['weighted_f1']:.4f}")
+    col4.metric("Anomaly ROC-AUC", f"{metrics['anomaly_roc_auc']:.4f}")
+
+    # Per-class table
+    per_class = metrics.get("per_class", {})
+    if per_class:
+        rows = []
+        for cls, m in per_class.items():
+            rows.append({
+                "Class": cls,
+                "Precision": f"{m['precision']:.4f}",
+                "Recall": f"{m['recall']:.4f}",
+                "F1-Score": f"{m['f1']:.4f}",
+                "Support": f"{m['support']:,}",
+            })
+        st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
+
+    # Confusion matrix image
+    if cm_path.exists():
+        st.image(str(cm_path), caption="Confusion Matrix (UNSW-NB15 Test Set)")
+
+    # Anomaly ROC image
+    if roc_path.exists():
+        st.image(str(roc_path), caption="Isolation Forest ROC: Normal vs Attack")
+
 
 def render(results: pd.DataFrame):
     st.title("Model Analytics")
+
+    data_source = st.session_state.get("data_source", "synthetic")
 
     try:
         from models.model_registry import ModelRegistry
@@ -23,13 +87,23 @@ def render(results: pd.DataFrame):
         label_names = list(label_encoder.classes_)
     except Exception as e:
         st.warning(f"Could not load model artifacts: {e}. Train models first.")
+        # Still try to show real evaluation results
+        _render_real_evaluation()
         return
+
+    if data_source == "synthetic":
+        st.warning(
+            "Models are trained on **synthetic demo data**. "
+            "These metrics reflect demo accuracy, NOT real-world performance. "
+            "For honest evaluation, see the UNSW-NB15 section below."
+        )
 
     # Tabs for different analytics views
     tab1, tab2, tab3 = st.tabs(["Classification Metrics", "Feature Importance", "ROC Curves"])
 
     with tab1:
-        st.subheader("Classification Report")
+        source_label = "Demo (Synthetic)" if data_source == "synthetic" else "UNSW-NB15"
+        st.subheader(f"Classification Report - {source_label}")
         report = metrics.get("report", {})
         if report:
             report_rows = []
@@ -88,7 +162,6 @@ def render(results: pd.DataFrame):
                     import matplotlib.pyplot as plt
                     fig, ax = plt.subplots(figsize=(10, 6))
                     shap_vals = shap_data["shap_values"]
-                    # For multi-class, use mean absolute SHAP
                     if isinstance(shap_vals, list):
                         mean_shap = np.abs(np.array(shap_vals)).mean(axis=0)
                     else:
@@ -132,3 +205,6 @@ def render(results: pd.DataFrame):
             )
         except Exception as e:
             st.warning(f"Could not generate ROC curves: {e}")
+
+    # Always show real UNSW evaluation at the bottom if available
+    _render_real_evaluation()

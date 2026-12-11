@@ -1,8 +1,14 @@
-"""Feature engineering — derived features, encoding, scaling, selection."""
+"""Feature engineering — derived features, encoding, scaling, selection.
+
+Supports two feature sets:
+  - 'synthetic': 23 features derived from CIC-IDS-style columns (demo mode)
+  - 'unsw': 42+ features from UNSW-NB15 (real evaluation)
+"""
 
 import numpy as np
 import pandas as pd
 from sklearn.preprocessing import StandardScaler, LabelEncoder
+from sklearn.utils.class_weight import compute_sample_weight
 from loguru import logger
 
 
@@ -87,7 +93,7 @@ def scale_features(
 
 
 def prepare_features(df: pd.DataFrame) -> pd.DataFrame:
-    """Full feature preparation pipeline."""
+    """Full feature preparation pipeline (synthetic/CIC-IDS data)."""
     df = add_derived_features(df)
     feature_cols = get_feature_columns()
     for col in feature_cols:
@@ -100,3 +106,14 @@ def prepare_features(df: pd.DataFrame) -> pd.DataFrame:
             if upper > 0:
                 df[col] = df[col].clip(upper=upper)
     return df
+
+
+def compute_balanced_weights(y: np.ndarray) -> np.ndarray:
+    """Compute sample weights that balance class frequencies.
+
+    Uses sklearn's 'balanced' strategy: weight_i = n_samples / (n_classes * count_i).
+    This gives rare classes higher weight so the model doesn't ignore them.
+    """
+    weights = compute_sample_weight("balanced", y)
+    logger.info(f"Computed balanced sample weights for {len(np.unique(y))} classes")
+    return weights
