@@ -1,4 +1,4 @@
-.PHONY: install generate train train-unsw detect evaluate-unsw dashboard test clean
+.PHONY: install generate train train-unsw detect evaluate-unsw crossdataset dashboard test clean
 
 install:
 	pip install -e ".[dev]"
@@ -20,6 +20,9 @@ detect-unsw:
 
 evaluate-unsw:
 	python scripts/evaluate_unsw.py
+
+crossdataset:
+	python scripts/run_cross_dataset.py
 
 dashboard:
 	streamlit run dashboard/app.py --server.port 8501

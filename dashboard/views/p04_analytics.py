@@ -72,6 +72,79 @@ def _render_real_evaluation():
         st.image(str(roc_path), caption="Isolation Forest ROC: Normal vs Attack")
 
 
+def _render_cross_dataset():
+    """Show cross-dataset generalisation results (UNSW-NB15 vs CIC-IDS2017)."""
+    cross_dir = RESULTS_DIR / "cross_dataset"
+    metrics_path = cross_dir / "metrics.json"
+
+    if not metrics_path.exists():
+        st.info(
+            "No cross-dataset results found. "
+            "To generate them, download both datasets and run:\n\n"
+            "```bash\n"
+            "make crossdataset\n"
+            "```"
+        )
+        return
+
+    with open(metrics_path) as f:
+        metrics = json.load(f)
+
+    st.markdown("---")
+    st.subheader("Cross-Dataset Generalisation (UNSW-NB15 vs CIC-IDS2017)")
+    st.caption(
+        "Train on one dataset, test on another to measure how well the model generalises. "
+        f"Only {metrics.get('n_shared_features', 11)} features shared between both datasets are used. "
+        "Performance drops are expected and reveal distribution shift between capture environments."
+    )
+
+    # Summary table (binary mode)
+    binary = metrics.get("binary", {})
+    if binary:
+        exp_labels = {
+            "in_domain_unsw": ("UNSW", "UNSW"),
+            "cross_unsw_to_cic": ("UNSW", "CIC"),
+            "cross_cic_to_unsw": ("CIC", "UNSW"),
+            "in_domain_cic": ("CIC", "CIC"),
+        }
+        rows = []
+        for eid, (train_src, test_src) in exp_labels.items():
+            r = binary.get(eid)
+            if r:
+                rows.append({
+                    "Train": train_src,
+                    "Test": test_src,
+                    "Accuracy": f"{r['accuracy']:.4f}",
+                    "Macro F1": f"{r['macro_f1']:.4f}",
+                    "ROC-AUC": f"{r['roc_auc']:.4f}" if r.get("roc_auc") else "N/A",
+                })
+        if rows:
+            st.markdown("**Binary Classification (Normal vs Attack)**")
+            st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
+
+    # Comparison chart images
+    binary_chart = cross_dir / "binary_comparison.png"
+    multi_chart = cross_dir / "multiclass_comparison.png"
+    dist_chart = cross_dir / "feature_distributions.png"
+
+    if binary_chart.exists():
+        st.image(str(binary_chart), caption="Binary Classification Comparison")
+
+    if multi_chart.exists():
+        st.image(str(multi_chart), caption="Multi-class Classification Comparison")
+
+    if dist_chart.exists():
+        st.image(str(dist_chart), caption="Feature Distribution Shift Between Datasets")
+
+    st.info(
+        "**Key takeaway:** Cross-dataset performance drops are expected and honest. "
+        "UNSW-NB15 and CIC-IDS2017 were captured with different tools (Argus/Bro vs CICFlowMeter) "
+        "in different network environments, creating distribution shift in the shared features. "
+        "This demonstrates that intrusion detection models need retraining or domain adaptation "
+        "when deployed in new environments."
+    )
+
+
 def render(results: pd.DataFrame):
     st.title("Model Analytics")
 
@@ -100,6 +173,9 @@ def render(results: pd.DataFrame):
 
     # Show real UNSW evaluation first (most important for recruiters)
     _render_real_evaluation()
+
+    # Cross-dataset generalisation
+    _render_cross_dataset()
 
     # Tabs for different analytics views
     tab1, tab2, tab3 = st.tabs(["Classification Metrics", "Feature Importance", "ROC Curves"])

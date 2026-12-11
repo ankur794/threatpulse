@@ -74,6 +74,102 @@ with balanced sample weights (`sklearn.utils.class_weight`).
 
 ---
 
+## Cross-Dataset Generalisation (UNSW-NB15 vs CIC-IDS2017)
+
+To test whether models trained on one dataset generalise to another, we run a cross-dataset
+experiment using only the **11 features** that genuinely exist in both UNSW-NB15 and CIC-IDS2017.
+No feature approximations are used -- features without a true counterpart are excluded.
+
+### Experiment Design
+
+| Experiment | Train | Test | Purpose |
+|-----------|-------|------|---------|
+| In-domain UNSW | UNSW-NB15 train | UNSW-NB15 test | Baseline (same distribution) |
+| Cross: UNSW->CIC | UNSW-NB15 train | CIC-IDS2017 | Does UNSW model generalise? |
+| Reverse: CIC->UNSW | CIC-IDS2017 train | UNSW-NB15 test | Does CIC model generalise? |
+| In-domain CIC | CIC-IDS2017 train | CIC-IDS2017 test | CIC baseline |
+
+> **Note:** Results are populated after running `make crossdataset` with both datasets downloaded.
+> The numbers below come from actual experiment runs -- they are never invented.
+
+### Shared Feature Mapping (11 features)
+
+| Canonical Name | UNSW-NB15 Column | CIC-IDS2017 Column | Conversion |
+|---------------|------------------|---------------------|------------|
+| `duration_s` | `dur` (seconds) | `Flow Duration` (us) | CIC / 1,000,000 |
+| `fwd_packets` | `spkts` | `Total Fwd Packets` | none |
+| `bwd_packets` | `dpkts` | `Total Backward Packets` | none |
+| `fwd_bytes` | `sbytes` | `Total Length of Fwd Packets` | none |
+| `bwd_bytes` | `dbytes` | `Total Length of Bwd Packets` | none |
+| `fwd_iat_mean_ms` | `sinpkt` (ms) | `Fwd IAT Mean` (us) | CIC / 1,000 |
+| `bwd_iat_mean_ms` | `dinpkt` (ms) | `Bwd IAT Mean` (us) | CIC / 1,000 |
+| `fwd_iat_std_ms` | `sjit` (ms) | `Fwd IAT Std` (us) | CIC / 1,000 |
+| `bwd_iat_std_ms` | `djit` (ms) | `Bwd IAT Std` (us) | CIC / 1,000 |
+| `fwd_pkt_len_mean` | `smean` | `Fwd Packet Length Mean` | none |
+| `bwd_pkt_len_mean` | `dmean` | `Bwd Packet Length Mean` | none |
+
+**Why only 11:** UNSW's connection-tracking (`ct_*`), TTL, TCP window, and RTT features have no CIC
+equivalent. CIC's flag counts, active/idle stats, and bulk metrics have no UNSW equivalent.
+Approximating would confound the measurement.
+
+### Label Mapping
+
+**Binary:** Normal/BENIGN -> 0, all attacks -> 1
+
+**Multi-class (3 classes present in both datasets):**
+
+| Canonical | UNSW-NB15 | CIC-IDS2017 |
+|-----------|-----------|-------------|
+| Normal | Normal | BENIGN |
+| DoS | DoS | DoS Hulk, DoS GoldenEye, DoS slowloris, DoS Slowhttptest, DDoS |
+| Reconnaissance | Reconnaissance | PortScan |
+
+Dropped from UNSW: Generic, Exploits, Fuzzers, Other. Dropped from CIC: FTP-Patator, SSH-Patator,
+Bot, Web Attack variants, Infiltration, Heartbleed.
+
+### Why Performance Drops (Expected)
+
+Cross-dataset performance is expected to drop significantly. Here is why:
+
+- **Different capture tools.** UNSW-NB15 uses Argus/Bro for flow extraction; CIC-IDS2017 uses
+  CICFlowMeter. Even identical traffic would produce different feature distributions because the
+  tools measure flows differently (e.g., how they define flow boundaries, timeouts, and aggregation).
+- **Different network environments.** The datasets were generated in different lab networks with
+  different topologies, background traffic patterns, and attack tools. The model learns
+  environment-specific patterns that do not transfer.
+- **Feature distribution shift.** The same canonical features (e.g., `duration_s`, `fwd_bytes`)
+  have markedly different distributions between the two datasets, as shown in the feature
+  distribution comparison charts. A model calibrated for one distribution will misclassify
+  in the other.
+- **Label semantics differ.** "DoS" in UNSW-NB15 uses different attack tools than "DoS Hulk" or
+  "DDoS" in CIC-IDS2017. The traffic patterns for the same attack category are fundamentally
+  different.
+- **Only 11 of 40+ features are shared.** The reduced feature set limits the model's
+  discriminative power compared to in-domain evaluation with full features.
+
+### What This Means for Real Deployment
+
+Network intrusion detection models are **not plug-and-play.** A model trained in one environment
+will likely underperform when deployed in another without retraining or domain adaptation. This is a
+well-known challenge in network security ML, and demonstrating it honestly is more valuable than
+inflated cross-dataset numbers.
+
+### What Could Improve It
+
+- **Domain adaptation** (e.g., CORAL, adversarial alignment) to reduce distribution shift
+- **Transfer learning** with fine-tuning on a small labelled sample from the target environment
+- **Feature engineering** focused on protocol-level invariants rather than tool-specific measurements
+- **Ensemble methods** combining models trained on multiple datasets
+
+To run the experiment:
+
+```bash
+make crossdataset   # requires both datasets in data/raw/
+make dashboard      # view results on Analytics page
+```
+
+---
+
 ## Architecture
 
 ```
@@ -178,6 +274,15 @@ mkdir -p data/raw/unsw_nb15/
 #   data/raw/unsw_nb15/UNSW_NB15_testing-set.csv
 ```
 
+**CIC-IDS2017 (for cross-dataset experiment):**
+
+```bash
+mkdir -p data/raw/cic_ids2017/
+# Download MachineLearningCVE CSVs from:
+#   https://www.unb.ca/cic/datasets/ids-2017.html
+# Place all CSV files in data/raw/cic_ids2017/
+```
+
 > `data/raw/` is in `.gitignore` - the dataset is not committed to this repo.
 
 ### Configuration
@@ -242,9 +347,11 @@ threatpulse/
 ├── data/
 │   ├── sample/                # Pre-generated synthetic demo data
 │   ├── raw/unsw_nb15/         # UNSW-NB15 CSVs (not committed)
+│   ├── raw/cic_ids2017/       # CIC-IDS2017 CSVs (not committed)
 │   ├── processed/             # Detection results (auto-generated)
 │   └── cache/                 # SQLite intel cache
 ├── docs/results/              # Saved UNSW-NB15 metrics + plots
+│   └── cross_dataset/         # Cross-dataset experiment results
 ├── models/                    # ML model wrappers & registry
 │   ├── anomaly_detector.py    # Isolation Forest wrapper
 │   ├── threat_classifier.py   # XGBoost + SHAP integration
@@ -252,7 +359,9 @@ threatpulse/
 │   └── model_registry.py      # Joblib save/load/version
 ├── src/
 │   ├── data_pipeline/         # Ingestion, preprocessing, feature engineering
-│   │   └── unsw_loader.py     # UNSW-NB15 dataset loader
+│   │   ├── unsw_loader.py     # UNSW-NB15 dataset loader
+│   │   ├── cic_loader.py      # CIC-IDS2017 dataset loader
+│   │   └── feature_alignment.py # Cross-dataset feature mapping
 │   ├── threat_intel/          # OTX client, SQLite cache, correlator
 │   ├── detection/             # Detection orchestrator, alert manager
 │   └── reporting/             # PDF report generator + templates
@@ -282,7 +391,7 @@ pytest tests/ -v
 - **Rare attack classes have poor metrics.** The "Other" group (Analysis, Backdoor, Shellcode, Worms) has limited training samples, which reduces precision and recall for these classes.
 - **Class imbalance.** Even with balanced sample weights, the model tends to bias toward majority classes (Normal, Generic). This is a known limitation of tree-based classifiers on imbalanced data.
 - **No live traffic capture.** ThreatPulse currently processes CSV files only. Real-time packet capture (e.g., from pcap or NetFlow) is not implemented.
-- **Single dataset evaluation.** Results are from one dataset. Real-world performance would require validation on additional datasets (e.g., CIC-IDS2017, CSE-CIC-IDS2018).
+- **Cross-dataset generalisation is limited.** Models trained on one dataset lose significant accuracy on another due to distribution shift between capture tools and environments. See the [Cross-Dataset Generalisation](#cross-dataset-generalisation-unsw-nb15-vs-cic-ids2017) section for details.
 - **High false-positive rate on normal traffic.** Normal recall is 0.635, so about 36% of benign flows are flagged as attacks. In a production SOC this would generate excessive alerts. Improving Normal recall (e.g., via threshold tuning, cost-sensitive learning, or a dedicated binary anomaly filter) is a priority for any real deployment.
 
 ---
