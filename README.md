@@ -150,7 +150,9 @@ cross-domain performance to collapse.
 
 **Why only 11:** UNSW's connection-tracking (`ct_*`), TTL, TCP window, and RTT features have no CIC
 equivalent. CIC's flag counts, active/idle stats, and bulk metrics have no UNSW equivalent.
-Approximating would confound the measurement.
+Approximating would confound the measurement. Jitter (UNSW `sjit`/`djit`) and IAT standard
+deviation (CIC `Fwd IAT Std`/`Bwd IAT Std`) are closely related but not identical; we treat them
+as equivalent, which is a known approximation.
 
 ### Label Mapping
 
