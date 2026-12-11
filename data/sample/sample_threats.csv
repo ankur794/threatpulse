@@ -1,0 +1,11 @@
+ip,pulse_count,threat_score,tags,country,source
+185.220.101.42,12,85,"tor,exit-node,malicious",DE,OTX
+23.129.64.210,8,78,"tor,exit-node",US,OTX
+171.25.193.78,15,92,"tor,c2,botnet",SE,OTX
+198.98.56.149,6,65,"scanner,brute-force",US,OTX
+89.248.167.131,20,95,"scanner,exploit,brute-force",NL,OTX
+45.155.205.233,10,88,"malware,c2,phishing",RU,OTX
+192.42.116.16,5,55,"tor,exit-node",NL,OTX
+104.244.76.13,7,72,"tor,abuse",LU,OTX
+209.141.47.9,9,80,"scanner,exploit",US,OTX
+185.56.80.65,11,83,"malware,dropper,c2",NL,OTX
