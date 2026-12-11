@@ -141,10 +141,7 @@ def render(results: pd.DataFrame):
                 textposition="auto",
                 textfont=dict(color="white", size=11),
             ))
-            fig.update_layout(
-                **PLOTLY_TEMPLATE["layout"],
-                height=450,
-                yaxis=dict(autorange="reversed"),
-                xaxis_title="Attack Count",
-            )
+            layout_opts = {**PLOTLY_TEMPLATE["layout"], "height": 450, "xaxis_title": "Attack Count"}
+            layout_opts["yaxis"] = {**layout_opts.get("yaxis", {}), "autorange": "reversed"}
+            fig.update_layout(**layout_opts)
             st.plotly_chart(fig, use_container_width=True, key="attack_sources")
