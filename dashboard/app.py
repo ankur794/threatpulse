@@ -142,10 +142,22 @@ NAV_ICONS = {
 }
 
 
+def _demo_banner():
+    """Show a subtle amber banner when running on synthetic demo data."""
+    if st.session_state.get("data_source") == "synthetic":
+        st.markdown(
+            '<div style="background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.2);'
+            'border-radius:8px;padding:8px 16px;margin-bottom:16px;font-size:0.8rem;color:#fbbf24;">'
+            'Demo data (synthetic). For real model performance, see '
+            '<b>Analytics &rarr; Real Evaluation (UNSW-NB15)</b>.</div>',
+            unsafe_allow_html=True,
+        )
+
+
 def main():
     st.set_page_config(
-        page_title="ThreatPulse | Threat Detection",
-        page_icon="shield",
+        page_title="ThreatPulse | Network Threat Detection",
+        page_icon="\U0001f6e1\ufe0f",
         layout="wide",
         initial_sidebar_state="expanded",
     )
@@ -209,11 +221,32 @@ def main():
     </div>
     """, unsafe_allow_html=True)
 
-    st.sidebar.markdown(f"""
-    <div style="margin-top:16px;text-align:center;color:#475569;font-size:0.6rem;">
-        v1.0.0 | Last scan: {datetime.now().strftime('%H:%M:%S')}
+    # About section
+    st.sidebar.markdown("""
+    <div style="padding:12px;background:rgba(26,31,46,0.6);border-radius:8px;border:1px solid rgba(30,41,59,0.5);margin-top:12px;">
+        <div style="color:#64748b;font-size:0.65rem;text-transform:uppercase;letter-spacing:0.1em;font-weight:600;margin-bottom:6px;">About ThreatPulse</div>
+        <div style="color:#94a3b8;font-size:0.72rem;line-height:1.5;">
+            AI-powered network threat detection prototype using two-stage ML
+            (Isolation Forest + XGBoost). This dashboard runs on synthetic demo data.
+            Real model results trained on UNSW-NB15 are on the Analytics page.
+        </div>
     </div>
     """, unsafe_allow_html=True)
+
+    # Footer with links
+    st.sidebar.markdown("""
+    <div style="margin-top:16px;text-align:center;">
+        <div style="color:#94a3b8;font-size:0.7rem;font-weight:600;margin-bottom:6px;">Built by Ankur Bajaj</div>
+        <div style="display:flex;justify-content:center;gap:12px;margin-bottom:8px;">
+            <a href="https://github.com/ankur794/threatpulse" target="_blank" style="color:#64748b;font-size:0.7rem;text-decoration:none;">GitHub</a>
+            <a href="https://linkedin.com/in/ankurbajaj794" target="_blank" style="color:#64748b;font-size:0.7rem;text-decoration:none;">LinkedIn</a>
+        </div>
+        <div style="color:#475569;font-size:0.55rem;">v1.0.0</div>
+    </div>
+    """, unsafe_allow_html=True)
+
+    # Demo data banner (shown on every page)
+    _demo_banner()
 
     # Page routing
     if page == "Overview":

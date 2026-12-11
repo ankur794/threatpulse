@@ -244,6 +244,16 @@ CUSTOM_CSS = """
     ::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 3px; }
     ::-webkit-scrollbar-thumb:hover { background: #334155; }
 
+    /* ---- Mobile responsive ---- */
+    @media (max-width: 768px) {
+        div[data-testid="stMetric"] {
+            padding: 12px 14px;
+        }
+        div[data-testid="stMetric"] [data-testid="stMetricValue"] {
+            font-size: 1.3rem !important;
+        }
+    }
+
     /* ---- Status pulse animation ---- */
     @keyframes pulse-glow {
         0%, 100% { box-shadow: 0 0 8px rgba(6, 182, 212, 0.4); }

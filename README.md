@@ -14,7 +14,7 @@
 correlates findings with real threat intelligence (AlienVault OTX), computes composite risk scores,
 and presents actionable insights via a professional dashboard with PDF incident reports.**
 
-[Live Demo](https://threatpulse-mzcrf23h8uy2n34cqpvxs4.streamlit.app) | [Quick Start](#-quick-start) | [Results](#-results-unsw-nb15) | [Architecture](#-architecture)
+[![Live Demo](https://img.shields.io/badge/Live_Demo-Streamlit-FF4B4B?style=for-the-badge&logo=streamlit&logoColor=white)](https://threatpulse-mzcrf23h8uy2n34cqpvxs4.streamlit.app) | [Quick Start](#-quick-start) | [Results](#-results-unsw-nb15) | [Architecture](#-architecture)
 
 </div>
 
@@ -283,6 +283,7 @@ pytest tests/ -v
 - **Class imbalance.** Even with balanced sample weights, the model tends to bias toward majority classes (Normal, Generic). This is a known limitation of tree-based classifiers on imbalanced data.
 - **No live traffic capture.** ThreatPulse currently processes CSV files only. Real-time packet capture (e.g., from pcap or NetFlow) is not implemented.
 - **Single dataset evaluation.** Results are from one dataset. Real-world performance would require validation on additional datasets (e.g., CIC-IDS2017, CSE-CIC-IDS2018).
+- **High false-positive rate on normal traffic.** Normal recall is 0.635, so about 36% of benign flows are flagged as attacks. In a production SOC this would generate excessive alerts. Improving Normal recall (e.g., via threshold tuning, cost-sensitive learning, or a dedicated binary anomaly filter) is a priority for any real deployment.
 
 ---
 
@@ -296,8 +297,6 @@ The app is configured for Streamlit Cloud deployment:
 4. (Optional) Add `OTX_API_KEY` in Streamlit Cloud Secrets
 5. Deploy - the app runs in demo mode with synthetic data
 6. UNSW-NB15 metrics are shown from pre-computed `docs/results/metrics.json`
-
-Replace `https://threatpulse-mzcrf23h8uy2n34cqpvxs4.streamlit.app` in this README with your Streamlit Cloud URL once deployed.
 
 ---
 
