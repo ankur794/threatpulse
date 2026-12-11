@@ -10,7 +10,7 @@ data/processed/*
 data/cache/*.db
 models/*.joblib
 models/*.pkl
-.streamlit/
+.streamlit/secrets.toml
 *.log
 .venv/
 venv/
