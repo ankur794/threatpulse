@@ -14,6 +14,67 @@ from config.settings import settings
 from dashboard.styles.theme import CUSTOM_CSS
 
 
+@st.cache_resource(show_spinner="Training models on demo data (first run only)...")
+def _auto_train_synthetic():
+    """Auto-train on synthetic data if no models exist (e.g. Streamlit Cloud)."""
+    from sklearn.model_selection import train_test_split
+    from src.data_pipeline.ingestion import load_csv
+    from src.data_pipeline.preprocessing import preprocess
+    from src.data_pipeline.feature_engineering import (
+        prepare_features, get_feature_columns, encode_labels, scale_features,
+        compute_balanced_weights,
+    )
+    from models.anomaly_detector import AnomalyDetector
+    from models.threat_classifier import ThreatClassifier
+    from models.model_registry import ModelRegistry
+
+    sample_path = settings.data.sample_dir / "sample_flows.csv"
+    df = load_csv(sample_path)
+    df = preprocess(df)
+    df = prepare_features(df)
+
+    feature_cols = get_feature_columns()
+    X = df[feature_cols].values
+    y_encoded, label_encoder = encode_labels(df["label"])
+
+    X_train, X_test, y_train, y_test = train_test_split(
+        X, y_encoded, test_size=0.2, random_state=42, stratify=y_encoded,
+    )
+    X_train_scaled, X_test_scaled, scaler = scale_features(X_train, X_test)
+
+    detector = AnomalyDetector()
+    detector.fit(X_train_scaled)
+
+    n_classes = len(label_encoder.classes_)
+    classifier = ThreatClassifier(n_classes=n_classes)
+    weights = compute_balanced_weights(y_train)
+    classifier.fit(X_train_scaled, y_train, feature_names=feature_cols, sample_weight=weights)
+    metrics = classifier.evaluate(X_test_scaled, y_test, label_names=list(label_encoder.classes_))
+
+    registry = ModelRegistry()
+    registry.save(detector, "anomaly_detector")
+    registry.save(classifier, "threat_classifier", metadata={"data_source": "synthetic"})
+    registry.save(scaler, "scaler")
+    registry.save(label_encoder, "label_encoder")
+    registry.save(metrics, "evaluation_metrics", metadata={"data_source": "synthetic"})
+
+    logger.info("Auto-trained models on synthetic demo data")
+    return True
+
+
+def _ensure_models_exist():
+    """Check if models exist; auto-train if missing (Streamlit Cloud)."""
+    from models.model_registry import ModelRegistry
+    registry = ModelRegistry()
+    if not registry.exists("threat_classifier"):
+        sample_path = settings.data.sample_dir / "sample_flows.csv"
+        if sample_path.exists():
+            _auto_train_synthetic()
+        else:
+            return False
+    return True
+
+
 def load_detection_results() -> pd.DataFrame:
     """Load detection results, running pipeline if needed."""
     results_path = settings.data.processed_dir / "detection_results.csv"
@@ -25,10 +86,12 @@ def load_detection_results() -> pd.DataFrame:
 
     sample_path = settings.data.sample_dir / "sample_flows.csv"
     if sample_path.exists():
+        _ensure_models_exist()
         try:
             from src.detection.detector import ThreatDetector
             detector = ThreatDetector()
             df = detector.detect_file(str(sample_path))
+            results_path.parent.mkdir(parents=True, exist_ok=True)
             df.to_csv(results_path, index=False)
             st.session_state["detector"] = detector
             return df
