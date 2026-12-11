@@ -138,13 +138,30 @@ RISK_WEIGHT_FREQUENCY=0.20
 
 The dashboard provides 5 interactive pages with a dark cybersecurity theme:
 
-| Page | Features |
-|------|----------|
-| **Overview** | KPI cards with glow effects, threat timeline, severity donut chart, attack distribution, top threat source IPs |
-| **Detections** | Risk score histogram with severity thresholds, sortable detection log, flow inspector with full risk signal breakdown |
-| **Threat Intel** | IP reputation lookup with threat score bar, known threat indicators table, horizontal attack source distribution |
-| **Analytics** | Per-class precision/recall/F1 table, confusion matrix heatmap, feature importance chart, SHAP values, ROC curves |
-| **Reports** | PDF report generation (Executive Summary, Full Incident, Top Threats), report preview with filtered metrics |
+### Overview
+KPI cards with glow effects, threat timeline, severity donut chart, attack distribution, top threat source IPs
+
+![Overview](docs/screenshots/overview.png)
+
+### Detections
+Risk score histogram with severity thresholds, sortable detection log, flow inspector with full risk signal breakdown
+
+![Detections](docs/screenshots/detections.png)
+
+### Threat Intel
+IP reputation lookup with threat score bar, known threat indicators table, horizontal attack source distribution
+
+![Threat Intel](docs/screenshots/threat_intel.png)
+
+### Analytics
+Per-class precision/recall/F1 table, confusion matrix heatmap, feature importance chart, SHAP values, ROC curves
+
+![Analytics](docs/screenshots/analytics.png)
+
+### Reports
+PDF report generation (Executive Summary, Full Incident, Top Threats), report preview with filtered metrics
+
+![Reports](docs/screenshots/reports.png)
 
 ---
 
