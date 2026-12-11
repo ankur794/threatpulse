@@ -34,8 +34,8 @@ _UNSW_COLUMN_MAP = {
     "bwd_bytes": "dbytes",
     "fwd_iat_mean_ms": "sinpkt",
     "bwd_iat_mean_ms": "dinpkt",
-    "fwd_iat_std_ms": "sjit",
-    "bwd_iat_std_ms": "djit",
+    "fwd_iat_std_ms": "sjit",      # jitter, not identical to IAT std but closely related
+    "bwd_iat_std_ms": "djit",      # jitter, not identical to IAT std but closely related
     "fwd_pkt_len_mean": "smean",
     "bwd_pkt_len_mean": "dmean",
 }
