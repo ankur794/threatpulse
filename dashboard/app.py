@@ -1,14 +1,14 @@
-"""ThreatPulse Dashboard — Streamlit entry point."""
+"""ThreatPulse Dashboard - Streamlit entry point."""
 
 import sys
 from pathlib import Path
 
-# Ensure project root is on path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import streamlit as st
 import pandas as pd
 from loguru import logger
+from datetime import datetime
 
 from config.settings import settings
 from dashboard.styles.theme import CUSTOM_CSS
@@ -23,7 +23,6 @@ def load_detection_results() -> pd.DataFrame:
         df["timestamp"] = pd.to_datetime(df["timestamp"], format="mixed")
         return df
 
-    # Try running detection on sample data
     sample_path = settings.data.sample_dir / "sample_flows.csv"
     if sample_path.exists():
         try:
@@ -36,54 +35,108 @@ def load_detection_results() -> pd.DataFrame:
         except Exception as e:
             logger.warning(f"Detection pipeline failed: {e}")
 
-    # Fallback: load raw sample data
     if sample_path.exists():
         return pd.read_csv(sample_path)
 
-    st.error("No data found. Run `python scripts/generate_sample_data.py` and `python scripts/train_models.py` first.")
+    st.error("No data found. Run `make generate train detect` first.")
     st.stop()
+
+
+SIDEBAR_HEADER = """
+<div style="text-align:center;padding:16px 0 8px 0;">
+    <div style="font-size:2rem;margin-bottom:4px;">&#128737;</div>
+    <div style="font-size:1.4rem;font-weight:700;color:#e2e8f0;letter-spacing:-0.02em;">ThreatPulse</div>
+    <div style="font-size:0.7rem;color:#64748b;text-transform:uppercase;letter-spacing:0.15em;margin-top:4px;">
+        Threat Detection Platform
+    </div>
+    <div style="margin-top:12px;padding:6px 12px;background:rgba(16,185,129,0.1);border:1px solid rgba(16,185,129,0.2);border-radius:6px;display:inline-block;">
+        <span style="display:inline-block;width:6px;height:6px;background:#10b981;border-radius:50%;margin-right:6px;box-shadow:0 0 8px #10b981;"></span>
+        <span style="color:#10b981;font-size:0.7rem;font-weight:600;letter-spacing:0.05em;">SYSTEM ACTIVE</span>
+    </div>
+</div>
+"""
+
+NAV_ICONS = {
+    "Overview": "&#9632;",
+    "Detections": "&#9888;",
+    "Threat Intel": "&#127760;",
+    "Analytics": "&#128202;",
+    "Reports": "&#128196;",
+}
 
 
 def main():
     st.set_page_config(
-        page_title=settings.dashboard.page_title,
-        page_icon=settings.dashboard.page_icon,
+        page_title="ThreatPulse | Threat Detection",
+        page_icon="shield",
         layout="wide",
         initial_sidebar_state="expanded",
     )
     st.markdown(CUSTOM_CSS, unsafe_allow_html=True)
 
-    # Sidebar branding
-    st.sidebar.title("ThreatPulse")
-    st.sidebar.caption("AI-Powered Network Threat Detection")
-    st.sidebar.divider()
+    # Sidebar
+    st.sidebar.markdown(SIDEBAR_HEADER, unsafe_allow_html=True)
+    st.sidebar.markdown("---")
 
     # Load data once
     if "results" not in st.session_state:
-        st.session_state["results"] = load_detection_results()
+        with st.spinner("Loading detection data..."):
+            st.session_state["results"] = load_detection_results()
 
     # Navigation
     page = st.sidebar.radio(
-        "Navigation",
-        ["Overview", "Detections", "Threat Intel", "Analytics", "Reports"],
+        "NAVIGATION",
+        list(NAV_ICONS.keys()),
         index=0,
     )
 
+    # Sidebar footer stats
+    results = st.session_state["results"]
+    st.sidebar.markdown("---")
+    total_attacks = (results["predicted_label"] != "Benign").sum() if "predicted_label" in results.columns else 0
+    critical_count = (results["severity"] == "Critical").sum() if "severity" in results.columns else 0
+    st.sidebar.markdown(f"""
+    <div style="padding:12px;background:rgba(26,31,46,0.6);border-radius:8px;border:1px solid rgba(30,41,59,0.5);">
+        <div style="color:#64748b;font-size:0.65rem;text-transform:uppercase;letter-spacing:0.1em;font-weight:600;">Quick Stats</div>
+        <div style="display:flex;justify-content:space-between;margin-top:8px;">
+            <div style="text-align:center;">
+                <div style="color:#f1f5f9;font-family:'JetBrains Mono',monospace;font-size:1.1rem;font-weight:700;">{len(results):,}</div>
+                <div style="color:#64748b;font-size:0.6rem;text-transform:uppercase;">Flows</div>
+            </div>
+            <div style="text-align:center;">
+                <div style="color:#f97316;font-family:'JetBrains Mono',monospace;font-size:1.1rem;font-weight:700;">{total_attacks:,}</div>
+                <div style="color:#64748b;font-size:0.6rem;text-transform:uppercase;">Threats</div>
+            </div>
+            <div style="text-align:center;">
+                <div style="color:#ef4444;font-family:'JetBrains Mono',monospace;font-size:1.1rem;font-weight:700;">{critical_count}</div>
+                <div style="color:#64748b;font-size:0.6rem;text-transform:uppercase;">Critical</div>
+            </div>
+        </div>
+    </div>
+    """, unsafe_allow_html=True)
+
+    st.sidebar.markdown(f"""
+    <div style="margin-top:16px;text-align:center;color:#475569;font-size:0.6rem;">
+        v1.0.0 | Last scan: {datetime.now().strftime('%H:%M:%S')}
+    </div>
+    """, unsafe_allow_html=True)
+
+    # Page routing
     if page == "Overview":
         from dashboard.views.p01_overview import render
-        render(st.session_state["results"])
+        render(results)
     elif page == "Detections":
         from dashboard.views.p02_detections import render
-        render(st.session_state["results"])
+        render(results)
     elif page == "Threat Intel":
         from dashboard.views.p03_threat_intel import render
-        render(st.session_state["results"])
+        render(results)
     elif page == "Analytics":
         from dashboard.views.p04_analytics import render
-        render(st.session_state["results"])
+        render(results)
     elif page == "Reports":
         from dashboard.views.p05_reports import render
-        render(st.session_state["results"])
+        render(results)
 
 
 if __name__ == "__main__":
