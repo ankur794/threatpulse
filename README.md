@@ -78,7 +78,7 @@ with balanced sample weights (`sklearn.utils.class_weight`).
 
 To test whether models trained on one dataset generalise to another, we run a cross-dataset
 experiment using only the **11 features** that genuinely exist in both UNSW-NB15 and CIC-IDS2017.
-No feature approximations are used -- features without a true counterpart are excluded.
+Features without a true counterpart are excluded. The one approximation is jitter (UNSW) vs IAT std (CIC), noted in the mapping section below.
 
 ### Experiment Design
 
@@ -115,7 +115,7 @@ dataset. UNSW-NB15 uses the official train/test split (175,341 / 82,332 rows).
 | In-domain CIC | 0.9969 | 0.9933 | 0.9997 |
 
 **Key takeaway:** In-domain models achieve 89-99% accuracy, but cross-domain drops to 36-45% --
-worse than random for binary detection (ROC-AUC < 0.5). This is an honest finding that reflects
+below chance for binary detection (ROC-AUC < 0.5), meaning the learned patterns actively mislead on the other dataset. This is an honest finding that reflects
 real-world distribution shift.
 
 ### Feature Distribution Shift
