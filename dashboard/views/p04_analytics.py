@@ -95,8 +95,11 @@ def render(results: pd.DataFrame):
         st.warning(
             "Models are trained on **synthetic demo data**. "
             "These metrics reflect demo accuracy, NOT real-world performance. "
-            "For honest evaluation, see the UNSW-NB15 section below."
+            "For honest evaluation, see the UNSW-NB15 results below."
         )
+
+    # Show real UNSW evaluation first (most important for recruiters)
+    _render_real_evaluation()
 
     # Tabs for different analytics views
     tab1, tab2, tab3 = st.tabs(["Classification Metrics", "Feature Importance", "ROC Curves"])
@@ -206,5 +209,3 @@ def render(results: pd.DataFrame):
         except Exception as e:
             st.warning(f"Could not generate ROC curves: {e}")
 
-    # Always show real UNSW evaluation at the bottom if available
-    _render_real_evaluation()

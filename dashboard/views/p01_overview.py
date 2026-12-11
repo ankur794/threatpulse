@@ -17,7 +17,7 @@ def render(results: pd.DataFrame):
         <div>
             <h1 style="margin:0;padding:0;font-size:1.8rem;">Threat Overview</h1>
             <p style="color:#64748b;font-size:0.85rem;margin:4px 0 0 0;">
-                Real-time network threat detection and risk analysis dashboard
+                Network threat detection and risk analysis dashboard
             </p>
         </div>
         <div style="text-align:right;">

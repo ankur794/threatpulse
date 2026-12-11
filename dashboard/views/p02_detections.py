@@ -63,7 +63,7 @@ def render(results: pd.DataFrame):
                     <div style="color:#94a3b8;font-family:'JetBrains Mono',monospace;font-size:0.85rem;">Flow ID: {row.get('flow_id', 'N/A')}</div>
                     {severity_badge_html(severity)}
                 </div>
-                <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:24px;">
+                <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(220px, 1fr));gap:24px;">
                     <div>
                         <div style="color:#64748b;font-size:0.65rem;text-transform:uppercase;letter-spacing:0.1em;font-weight:600;margin-bottom:12px;">Connection Info</div>
                         <div style="color:#94a3b8;font-size:0.8rem;margin-bottom:6px;">Source</div>

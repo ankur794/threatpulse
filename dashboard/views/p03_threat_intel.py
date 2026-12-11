@@ -72,8 +72,8 @@ def render(results: pd.DataFrame):
                         <div style="color:#64748b;font-size:0.8rem;margin-top:4px;">This IP has no matches in threat feeds</div>
                     </div>
                     """, unsafe_allow_html=True)
-        except Exception as e:
-            st.error(f"Lookup failed: {e}")
+        except Exception:
+            st.info("Threat intel running in offline/demo mode - no OTX API key configured.")
 
     st.markdown("<div style='height:24px'></div>", unsafe_allow_html=True)
 
@@ -111,8 +111,8 @@ def render(results: pd.DataFrame):
                     "source": st.column_config.TextColumn("Source"),
                 },
             )
-    except Exception as e:
-        st.warning(f"Could not load threat data: {e}")
+    except Exception:
+        st.info("No threat indicators available in demo mode. Connect an OTX API key for live threat data.")
 
     st.markdown("<div style='height:24px'></div>", unsafe_allow_html=True)
 

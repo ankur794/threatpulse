@@ -6,9 +6,8 @@ build/
 .env
 *.db
 data/raw/*
-data/processed/*
+data/processed/*.db
 data/cache/*.db
-models/*.joblib
 models/*.pkl
 .streamlit/secrets.toml
 *.log
