@@ -28,9 +28,15 @@ class ThreatClassifier:
         self.is_fitted = False
         self.feature_names: list[str] = []
 
-    def fit(self, X: np.ndarray, y: np.ndarray, feature_names: list[str] | None = None) -> "ThreatClassifier":
+    def fit(
+        self,
+        X: np.ndarray,
+        y: np.ndarray,
+        feature_names: list[str] | None = None,
+        sample_weight: np.ndarray | None = None,
+    ) -> "ThreatClassifier":
         logger.info(f"Training XGBoost classifier: {X.shape[0]} samples, {self.n_classes} classes")
-        self.model.fit(X, y)
+        self.model.fit(X, y, sample_weight=sample_weight)
         self.is_fitted = True
         self.feature_names = feature_names or [f"f{i}" for i in range(X.shape[1])]
         logger.info("XGBoost training complete")

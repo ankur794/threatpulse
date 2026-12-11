@@ -42,6 +42,20 @@ def load_detection_results() -> pd.DataFrame:
     st.stop()
 
 
+def _detect_data_source() -> str:
+    """Detect whether the loaded models were trained on synthetic or UNSW data."""
+    try:
+        from models.model_registry import ModelRegistry
+        registry = ModelRegistry()
+        # Check if label_encoder has UNSW classes
+        le = registry.load("label_encoder")
+        if "Normal" in le.classes_ and "Generic" in le.classes_:
+            return "unsw"
+    except Exception:
+        pass
+    return "synthetic"
+
+
 SIDEBAR_HEADER = """
 <div style="text-align:center;padding:16px 0 8px 0;">
     <div style="font-size:2rem;margin-bottom:4px;">&#128737;</div>
@@ -82,6 +96,23 @@ def main():
     if "results" not in st.session_state:
         with st.spinner("Loading detection data..."):
             st.session_state["results"] = load_detection_results()
+            st.session_state["data_source"] = _detect_data_source()
+
+    # Data source badge
+    data_source = st.session_state.get("data_source", "synthetic")
+    if data_source == "synthetic":
+        badge_color = "#f59e0b"
+        badge_text = "DEMO DATA (SYNTHETIC)"
+    else:
+        badge_color = "#10b981"
+        badge_text = "UNSW-NB15"
+    st.sidebar.markdown(f"""
+    <div style="text-align:center;margin-bottom:8px;">
+        <span style="padding:4px 10px;background:rgba({badge_color[1:3]},{badge_color[3:5]},{badge_color[5:7]},0.15);
+               border:1px solid {badge_color};border-radius:4px;color:{badge_color};
+               font-size:0.6rem;font-weight:700;letter-spacing:0.08em;">{badge_text}</span>
+    </div>
+    """, unsafe_allow_html=True)
 
     # Navigation
     page = st.sidebar.radio(
