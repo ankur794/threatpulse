@@ -141,8 +141,11 @@ def _run_experiment(exp, df_unsw_train, df_unsw_test, df_cic_train, df_cic_test,
     classifier.fit(X_train_scaled, y_train, feature_names=feature_names, sample_weight=weights)
 
     # Predict
-    y_pred = classifier.predict(X_test_scaled)
     y_proba = classifier.predict_proba(X_test_scaled)
+    y_pred = classifier.predict(X_test_scaled)
+    # XGBoost multi:softprob with num_class=2 returns 2D from predict()
+    if y_pred.ndim == 2:
+        y_pred = y_pred.argmax(axis=1)
 
     # Evaluate
     metrics = _evaluate(y_test, y_pred, y_proba, n_classes)

@@ -89,8 +89,48 @@ No feature approximations are used -- features without a true counterpart are ex
 | Reverse: CIC->UNSW | CIC-IDS2017 train | UNSW-NB15 test | Does CIC model generalise? |
 | In-domain CIC | CIC-IDS2017 train | CIC-IDS2017 test | CIC baseline |
 
-> **Note:** Results are populated after running `make crossdataset` with both datasets downloaded.
-> The numbers below come from actual experiment runs -- they are never invented.
+CIC-IDS2017 uses a stratified random sample of 200,000 rows (seed=42) from the full 2.8M-row
+dataset. UNSW-NB15 uses the official train/test split (175,341 / 82,332 rows).
+
+### Binary Results (Normal vs Attack)
+
+| Experiment | Accuracy | Macro F1 | ROC-AUC | FPR on Normal |
+|-----------|----------|----------|---------|---------------|
+| In-domain UNSW | 0.8963 | 0.8940 | 0.9783 | 0.1678 |
+| **Cross: UNSW->CIC** | **0.4354** | **0.3917** | **0.4320** | **0.5769** |
+| **Reverse: CIC->UNSW** | **0.4494** | **0.3101** | **0.3934** | **0.0000** |
+| In-domain CIC | 0.9953 | 0.9917 | 0.9994 | 0.0033 |
+
+> FPR on Normal = proportion of benign traffic incorrectly flagged as an attack.
+> The reverse CIC->UNSW model has 0% FPR because it classifies **everything** as Normal
+> (0% attack recall) -- the worst possible outcome for a security tool.
+
+### Multi-class Results (Normal / DoS / Reconnaissance)
+
+| Experiment | Accuracy | Macro F1 | ROC-AUC |
+|-----------|----------|----------|---------|
+| In-domain UNSW | 0.9489 | 0.8806 | 0.9898 |
+| **Cross: UNSW->CIC** | **0.3659** | **0.2208** | **0.4291** |
+| **Reverse: CIC->UNSW** | **0.8299** | **0.3023** | **0.5704** |
+| In-domain CIC | 0.9969 | 0.9933 | 0.9997 |
+
+**Key takeaway:** In-domain models achieve 89-99% accuracy, but cross-domain drops to 36-45% --
+worse than random for binary detection (ROC-AUC < 0.5). This is an honest finding that reflects
+real-world distribution shift.
+
+### Feature Distribution Shift
+
+![Feature Distributions](docs/results/cross_dataset/feature_distributions.png)
+
+The histograms show that the same features (e.g., flow duration, forward bytes) have very
+different distributions between datasets, confirming the distribution shift that causes
+cross-domain performance to collapse.
+
+### Comparison Charts
+
+| Binary Classification | Multi-class Classification |
+|:-----:|:-----:|
+| ![Binary](docs/results/cross_dataset/binary_comparison.png) | ![Multi-class](docs/results/cross_dataset/multiclass_comparison.png) |
 
 ### Shared Feature Mapping (11 features)
 
@@ -126,6 +166,26 @@ Approximating would confound the measurement.
 
 Dropped from UNSW: Generic, Exploits, Fuzzers, Other. Dropped from CIC: FTP-Patator, SSH-Patator,
 Bot, Web Attack variants, Infiltration, Heartbleed.
+
+### Which Attack Types Transfer Better or Worse
+
+Multi-class per-class F1 on the cross-domain experiments:
+
+| Attack Type | In-domain UNSW | Cross UNSW->CIC | In-domain CIC |
+|-------------|---------------|-----------------|---------------|
+| Normal | 0.9753 | 0.5166 | 0.9981 |
+| DoS | 0.8235 | 0.1227 | 0.9902 |
+| Reconnaissance | 0.8430 | 0.0231 | 0.9915 |
+
+Normal traffic transfers partially (F1=0.52), likely because "do nothing unusual" looks somewhat
+similar across networks. DoS transfers poorly (F1=0.12) because UNSW's DoS uses different tools
+than CIC's DoS Hulk/GoldenEye/slowloris/DDoS, producing very different traffic signatures.
+Reconnaissance barely transfers at all (F1=0.02) -- UNSW's Reconnaissance and CIC's PortScan
+share a name but differ in tooling and traffic patterns.
+
+The CIC->UNSW reverse experiment is even worse: the model classifies 100% of UNSW samples as
+Normal (F1=0 for DoS and Reconnaissance), showing complete failure to recognise UNSW attack
+traffic.
 
 ### Why Performance Drops (Expected)
 

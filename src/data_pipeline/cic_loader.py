@@ -152,6 +152,13 @@ def cic_train_test_split(
     Returns:
         (train_df, test_df) tuple.
     """
+    # Drop classes with fewer than 2 samples (can't stratify-split them)
+    counts = df["Label"].value_counts()
+    rare = counts[counts < 2].index.tolist()
+    if rare:
+        logger.warning(f"Dropping {len(df[df['Label'].isin(rare)])} rows with singleton classes: {rare}")
+        df = df[~df["Label"].isin(rare)].reset_index(drop=True)
+
     train, test = train_test_split(
         df, test_size=test_size, random_state=seed, stratify=df["Label"],
     )
