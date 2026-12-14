@@ -80,58 +80,62 @@ def _check_prerequisites():
     return True
 
 
-def _verify_timestamps(df_flows: pd.DataFrame):
+def _verify_timestamps(df_flows: pd.DataFrame) -> dict:
     """Verify that the 12-hour clock fix placed attack flows in their documented windows.
 
-    Prints a per-label check (min/max timestamp) and raises if any attack type
-    falls completely outside its expected window.
+    Returns a dict of per-label timestamp check results for saving to metrics.json.
     """
     print("\n--- Timestamp Verification (after 12h clock fix) ---")
     print(f"{'Label':<15} {'Count':>8} {'Min Timestamp':>22} {'Max Timestamp':>22} {'Status'}")
     print("-" * 80)
 
+    checks = {}
     for label in sorted(df_flows["Label"].unique()):
         subset = df_flows[df_flows["Label"] == label]
         ts_min = subset["Timestamp"].min()
         ts_max = subset["Timestamp"].max()
 
+        entry = {
+            "count": int(len(subset)),
+            "min_timestamp": str(ts_min),
+            "max_timestamp": str(ts_max),
+        }
+
         if label in ATTACK_WINDOWS:
             w = ATTACK_WINDOWS[label]
             win_start = ts_min.replace(hour=w[0], minute=w[1], second=0)
             win_end = ts_min.replace(hour=w[2], minute=w[3], second=0)
-            # Check that at least some flows are in the window
             in_window = ((subset["Timestamp"] >= win_start) &
                          (subset["Timestamp"] <= win_end)).sum()
             pct = in_window / len(subset) * 100
+            entry["window"] = f"{w[0]:02d}:{w[1]:02d}-{w[2]:02d}:{w[3]:02d}"
+            entry["in_window"] = int(in_window)
+            entry["in_window_pct"] = round(pct / 100, 4)
+
             if in_window == 0:
-                status = f"FAIL (0/{len(subset)} in {w[0]:02d}:{w[1]:02d}-{w[2]:02d}:{w[3]:02d})"
+                status = f"FAIL (0/{len(subset)} in {entry['window']})"
             else:
                 status = f"OK ({in_window}/{len(subset)} = {pct:.0f}% in window)"
         else:
             status = "(benign - no window check)"
 
+        checks[label] = entry
         print(f"{label:<15} {len(subset):>8} {str(ts_min):>22} {str(ts_max):>22} {status}")
 
     # Hard fail if PortScan or DDoS have zero flows in their window
     for label in ["PortScan", "DDoS"]:
         if label not in df_flows["Label"].values:
             continue
-        subset = df_flows[df_flows["Label"] == label]
-        w = ATTACK_WINDOWS[label]
-        ts_min = subset["Timestamp"].min()
-        win_start = ts_min.replace(hour=w[0], minute=w[1], second=0)
-        win_end = ts_min.replace(hour=w[2], minute=w[3], second=0)
-        in_window = ((subset["Timestamp"] >= win_start) &
-                     (subset["Timestamp"] <= win_end)).sum()
-        if in_window == 0:
+        c = checks[label]
+        if c.get("in_window", 0) == 0:
             logger.error(
-                f"{label} has 0 flows in its documented window "
-                f"({w[0]:02d}:{w[1]:02d}-{w[2]:02d}:{w[3]:02d}). "
+                f"{label} has 0 flows in its documented window ({c['window']}). "
                 f"Timestamp fix may be wrong. Aborting."
             )
             sys.exit(1)
 
     print()
+    return checks
 
 
 def _sanity_check_signatures(df_flows: pd.DataFrame, alerts: pd.DataFrame):
@@ -225,7 +229,7 @@ def main():
     # ------------------------------------------------------------------
     # 1b. Verify timestamps after 12h clock fix
     # ------------------------------------------------------------------
-    _verify_timestamps(df_flows)
+    timestamp_checks = _verify_timestamps(df_flows)
 
     # ------------------------------------------------------------------
     # 2. Parse Suricata eve.json
@@ -273,6 +277,42 @@ def main():
     _sanity_check_signatures(df_flows, alerts)
 
     # ------------------------------------------------------------------
+    # 3c. Compute full-Friday anomaly coverage per label (validation)
+    # ------------------------------------------------------------------
+    anomaly_coverage = {}
+    for label in sorted(df_flows["Label"].unique()):
+        subset = df_flows[df_flows["Label"] == label]
+        n = len(subset)
+        with_any_alert = int(subset["suricata_detected"].sum())
+        with_anomaly = int((subset["suricata_detected"] & ~subset["suricata_security_detected"]).sum())
+        with_security = int(subset["suricata_security_detected"].sum())
+        # Flows with at least one anomaly alert (may also have security alerts)
+        # = with_any_alert - flows with ONLY security alerts
+        # A flow with both counts in both columns, so:
+        # with_anomaly_any = with_any_alert (since all alert-having flows have at least some alert)
+        # But we want specifically "has anomaly alert". The safest: with_any - with_only_security
+        # with_only_security = with_security - with_both
+        # with_both = flows where both are True
+        with_both = int((subset["suricata_detected"] & subset["suricata_security_detected"]).sum())
+        with_only_security = with_security - with_both
+        with_anomaly_alert = with_any_alert - with_only_security
+
+        anomaly_coverage[label] = {
+            "total_flows": n,
+            "flows_with_any_alert": with_any_alert,
+            "flows_with_anomaly_alert": int(with_anomaly_alert),
+            "flows_with_security_alert": with_security,
+            "anomaly_coverage_pct": round(with_anomaly_alert / n, 4) if n > 0 else 0.0,
+        }
+
+    logger.info("Full-Friday anomaly coverage per label:")
+    for label, cov in anomaly_coverage.items():
+        logger.info(
+            f"  {label}: {cov['flows_with_anomaly_alert']:,}/{cov['total_flows']:,} "
+            f"({cov['anomaly_coverage_pct']:.2%}) have anomaly alerts"
+        )
+
+    # ------------------------------------------------------------------
     # 4. Train ML and predict on test set (70/30 split)
     # ------------------------------------------------------------------
     logger.info("\nStep 4: Training binary ML model (70/30 split)...")
@@ -292,6 +332,12 @@ def main():
     metrics = build_comparison_metrics(
         test_df, model_result["metrics"], match_stats,
     )
+
+    # Add validation data (full-Friday, not just test set)
+    metrics["validation"] = {
+        "timestamp_checks": timestamp_checks,
+        "anomaly_coverage": anomaly_coverage,
+    }
 
     # Add metadata
     metrics["generated_at"] = datetime.now(timezone.utc).isoformat()

@@ -212,7 +212,70 @@
     "train_size": 491899,
     "test_size": 210814
   },
-  "generated_at": "2026-12-14T02:19:02.180389+00:00",
+  "validation": {
+    "timestamp_checks": {
+      "BENIGN": {
+        "count": 413928,
+        "min_timestamp": "2017-07-07 08:59:00",
+        "max_timestamp": "2017-07-07 17:02:00"
+      },
+      "Bot": {
+        "count": 1956,
+        "min_timestamp": "2017-07-07 09:34:00",
+        "max_timestamp": "2017-07-07 12:59:00",
+        "window": "09:00-18:00",
+        "in_window": 1956,
+        "in_window_pct": 1.0
+      },
+      "DDoS": {
+        "count": 128025,
+        "min_timestamp": "2017-07-07 15:56:00",
+        "max_timestamp": "2017-07-07 16:16:00",
+        "window": "15:50-16:25",
+        "in_window": 128025,
+        "in_window_pct": 1.0
+      },
+      "PortScan": {
+        "count": 158804,
+        "min_timestamp": "2017-07-07 13:05:00",
+        "max_timestamp": "2017-07-07 15:23:00",
+        "window": "13:50-15:35",
+        "in_window": 158797,
+        "in_window_pct": 1.0
+      }
+    },
+    "anomaly_coverage": {
+      "BENIGN": {
+        "total_flows": 413928,
+        "flows_with_any_alert": 101801,
+        "flows_with_anomaly_alert": 101801,
+        "flows_with_security_alert": 1114,
+        "anomaly_coverage_pct": 0.2459
+      },
+      "Bot": {
+        "total_flows": 1956,
+        "flows_with_any_alert": 156,
+        "flows_with_anomaly_alert": 156,
+        "flows_with_security_alert": 0,
+        "anomaly_coverage_pct": 0.0798
+      },
+      "DDoS": {
+        "total_flows": 128025,
+        "flows_with_any_alert": 128008,
+        "flows_with_anomaly_alert": 128008,
+        "flows_with_security_alert": 0,
+        "anomaly_coverage_pct": 0.9999
+      },
+      "PortScan": {
+        "total_flows": 158804,
+        "flows_with_any_alert": 148,
+        "flows_with_anomaly_alert": 148,
+        "flows_with_security_alert": 4,
+        "anomaly_coverage_pct": 0.0009
+      }
+    }
+  },
+  "generated_at": "2026-12-14T02:41:07.640342+00:00",
   "experiment": "ml_vs_rules_70_30_split",
   "dataset": "CIC-IDS2017 Friday GeneratedLabelledFlows",
   "n_friday_flows": 702713,
