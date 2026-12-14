@@ -245,13 +245,13 @@ detectors on the exact same CIC-IDS2017 Friday traffic and measures the overlap.
 - **Rules:** ET Open ruleset via `suricata-update`
 - **ML:** Binary XGBoost (BENIGN=0, attack=1) using our 23-feature pipeline
 - **Matching:** Suricata alerts matched to flows by 5-tuple (IPs, ports, protocol) + timestamp
-  within flow window. CIC timestamps are ADT (UTC-3); offset verified empirically.
+  within flow window (60s tolerance; CIC has minute-precision timestamps). CIC timestamps are
+  ADT (UTC-3) and use 12-hour format without AM/PM; both are corrected automatically.
+- **Alert split:** Only ET Open security rules count for detection metrics. SURICATA-prefixed
+  protocol anomaly alerts (invalid checksums, stream events) are reported separately as noise.
 - **Split:** Stratified 70/30 train/test (seed=42). Both detectors evaluated on the same 30% test set.
 
 ### Results
-
-> Results are populated from `docs/results/ml_vs_rules/metrics.json` after running the experiment.
-> Run `make ml-vs-rules` to generate actual numbers.
 
 #### Detection by Attack Type
 
@@ -267,21 +267,25 @@ detectors on the exact same CIC-IDS2017 Friday traffic and measures the overlap.
 
 ### Key Findings
 
+Suricata metrics use **security alerts only** (ET Open ruleset rules). Protocol anomaly
+alerts (SURICATA-prefixed decoder/stream events like invalid checksums) are reported
+separately as noise and excluded from recall and FPR.
+
 **Overall (210,814-flow test set: 86,636 attacks, 124,178 benign)**
 
 | Detector | Attack Recall | FPR on Benign | ROC-AUC |
 |----------|--------------|---------------|---------|
 | **ML (XGBoost)** | **99.53%** | **0.02%** | **0.9999** |
-| Suricata (ET Open) | 0.00% | 2.47% | -- |
-| Combined (union) | 99.53% | 2.49% | -- |
+| Suricata (ET rules) | 0.00% | 0.26% | -- |
+| Combined (union) | 99.53% | 0.28% | -- |
 
-**Per-Attack Recall**
+**Per-Attack Recall (security alerts only)**
 
 | Attack Type | Count | ML Recall | Suricata Recall | Combined |
 |-------------|-------|-----------|-----------------|----------|
 | DDoS | 38,272 | 99.91% | 0.00% | 99.91% |
 | PortScan | 47,757 | 99.99% | 0.00% | 99.99% |
-| Bot | 607 | 38.88% | 0.16% | 39.04% |
+| Bot | 607 | 38.88% | 0.00% | 38.88% |
 
 **What the numbers mean:**
 
@@ -289,19 +293,27 @@ detectors on the exact same CIC-IDS2017 Friday traffic and measures the overlap.
    distribution), XGBoost catches 99.5% of attacks with almost zero false positives. This is
    expected -- the model has seen the feature distribution at training time.
 
-2. **Suricata catches nothing in the test set.** Only 1 alert matched an attack flow (a Bot
-   flow with a `CLOSEWAIT FIN out of window` signature). The 1.4M Suricata alerts are almost
-   entirely `TCPv4 invalid checksum` (161K on benign alone), which is a PCAP artefact, not a
-   security finding. The ET Open 2026 rules have no signatures that fire on CIC-IDS2017's
-   DDoS or PortScan traffic because these attacks are volumetric, not payload-based.
+2. **Suricata's ET rules do not detect these attacks.** Out of 1,545 ET alerts, only 4
+   matched PortScan flows (`ET SCAN Behavioral Unusual Port 1433/1434`). The DDoS and Bot
+   attacks in CIC-IDS2017 are volumetric or behavioural -- they do not contain payload
+   signatures that ET Open rules fire on. This is a fundamental limitation of signature-based
+   IDS on flow-level attacks, not a matching bug (see matching stats below).
 
 3. **Bot is the hardest class for ML.** At 38.9% recall, most Bot flows look too similar to
    benign traffic for the model to distinguish. Bot traffic in CIC-IDS2017 mimics normal HTTP
    browsing, which is inherently difficult for flow-level features.
 
-4. **False positive analysis.** ML flagged 29 benign flows (0.02% FPR). Suricata flagged
-   3,068 benign flows (2.47% FPR), overwhelmingly from invalid-checksum and HTTP header
-   repetition signatures -- noise, not threats.
+4. **False positive analysis.** ML flagged 29 benign flows (0.02% FPR). Suricata ET rules
+   flagged 324 benign flows (0.26% FPR), from DNS/TLS/NTLM informational signatures.
+   Separately, Suricata's protocol anomaly alerts (mostly `TCPv4 invalid checksum`) hit
+   30,039 benign flows (24.2%) -- this is PCAP-artefact noise, not security detections, and
+   is excluded from the metrics above.
+
+5. **Protocol anomaly noise.** 1,410,854 of 1,412,399 Suricata alerts (99.9%) are
+   SURICATA-prefixed decoder/stream events, overwhelmingly invalid TCP checksums. These fire
+   despite `-k none` because that flag disables checksum validation for packet processing, not
+   the decoder-event alert rules themselves. Disabling SIDs 2200034-2200048 in
+   `suricata.yaml` would suppress them.
 
 **Temporal Split (Train Mon-Thu, Test All Friday)**
 
@@ -324,31 +336,43 @@ types from flow-level features alone.
 | Metric | Value |
 |--------|-------|
 | Total Suricata alerts | 1,412,399 |
-| Matched to flows | 877,608 (62.1%) |
-| Unmatched | 534,791 |
-| Flows with alerts | 10,181 / 702,713 |
+| Matched to flows | 1,404,711 (99.5%) |
+| Security (ET) alerts | 1,545 (1,467 matched) |
+| Protocol anomaly alerts | 1,410,854 (1,403,244 matched) |
+| Flows with any alert | 230,113 / 702,713 |
+| Flows with security alert | 1,118 / 702,713 |
 | Timezone offset | +3h (ADT verified) |
-| Match tolerance | 1 second |
+| Match tolerance | 60 seconds |
 
-The 62.1% match rate is expected: many Suricata alerts fire on reassembled streams or
-protocol-level events that do not map 1:1 to CICFlowMeter's flow boundaries.
+The 99.5% match rate confirms the 5-tuple + timestamp matching pipeline is working correctly
+after the 12-hour clock fix and 60-second tolerance (CIC timestamps have minute precision).
 
 ### Limitations
 
-- **ET Open 2026 rules on 2017 traffic.** Modern rules analyzing old traffic may inflate
-  Suricata's performance because additional signatures for now-known attacks were added
-  after the dataset was created.
+- **ET Open 2026 rules on 2017 traffic.** The ruleset was written years after the dataset.
+  Some 2017-era signatures may have been retired or refactored, while new signatures for
+  now-known attack patterns may have been added. The net effect on Suricata's detection rate
+  is unclear and could go either way.
+- **Volumetric attacks are invisible to signatures.** CIC-IDS2017's DDoS and PortScan are
+  rate-based attacks with normal-looking payloads. Signature-based IDS is fundamentally
+  unable to detect them because there is no malicious payload to match. This is a known
+  limitation of signature IDS, not a bug in the experiment.
 - **Offline PCAP replay.** Suricata sees the full PCAP, not individual flows. Some alerts
   may be generated from reassembled streams that span multiple flows, making 5-tuple matching
   imperfect.
-- **Timestamp matching tolerance.** A 1-second tolerance window may miss alerts at flow
-  boundaries, especially for long-lived connections.
 - **CIC-IDS2017 labelling accuracy.** The GeneratedLabelledFlows labels are from CICFlowMeter;
   some flows may be mislabelled (known issue in the literature).
+- **12-hour timestamp correction.** CIC GeneratedLabelledFlows uses a 12-hour clock without
+  AM/PM. We add 12 hours to timestamps with hour 1-7 based on the documented attack schedule.
+  This heuristic is verified against the documented attack windows but may misclassify rare
+  edge-case flows near midnight.
 - **Single day of traffic.** Only Friday traffic is used, which includes DDoS, PortScan, and
   Bot attacks but not the full week's attack types.
 - **No tuning.** ML uses a fixed 0.5 threshold and Suricata uses default ET Open rules
   with no custom tuning. Both could likely be improved with deployment-specific tuning.
+- **Protocol anomaly noise.** Suricata's `-k none` flag disables checksum validation for
+  processing but does not suppress decoder-event alert rules. The 1.39M invalid-checksum
+  alerts are PCAP artefacts excluded from detection metrics.
 
 ### How to Run
 

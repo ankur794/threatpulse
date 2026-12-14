@@ -119,20 +119,30 @@ def render(results):
 
         col_a, col_b = st.columns(2)
         with col_a:
-            st.markdown("**Top Suricata Signatures on Benign Flows**")
-            sigs_benign = fp.get("top_suricata_sigs_on_benign", [])
+            st.markdown("**Top Security (ET) Signatures on Benign Flows**")
+            sigs_benign = fp.get("top_security_sigs_on_benign", [])
             if sigs_benign:
                 st.dataframe(sigs_benign, use_container_width=True, hide_index=True)
             else:
-                st.write("No Suricata false positives on benign flows.")
+                st.write("No security-rule false positives on benign flows.")
 
         with col_b:
-            st.markdown("**Top Suricata Signatures on Attack Flows**")
-            sigs_attack = fp.get("top_suricata_sigs_on_attacks", [])
+            st.markdown("**Top Security (ET) Signatures on Attack Flows**")
+            sigs_attack = fp.get("top_security_sigs_on_attacks", [])
             if sigs_attack:
                 st.dataframe(sigs_attack, use_container_width=True, hide_index=True)
             else:
-                st.write("No Suricata detections on attack flows.")
+                st.write("No security-rule detections on attack flows.")
+
+        # Protocol anomaly noise
+        anomaly_sigs = fp.get("top_anomaly_sigs_on_benign", [])
+        if anomaly_sigs:
+            with st.expander("Protocol Anomaly Noise (not used for detection metrics)"):
+                st.caption(
+                    "These SURICATA-prefixed alerts are decoder/stream events, "
+                    "not security detections. They are excluded from recall and FPR."
+                )
+                st.dataframe(anomaly_sigs, use_container_width=True, hide_index=True)
 
     # ------------------------------------------------------------------
     # Match Stats

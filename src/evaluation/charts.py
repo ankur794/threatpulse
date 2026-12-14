@@ -154,7 +154,7 @@ def plot_false_positives(
         fp_analysis: Dict from comparison.false_positive_analysis().
         output_path: Path to save the chart.
     """
-    detectors = ["ML (XGBoost)", "Suricata (Rules)", "Combined"]
+    detectors = ["ML (XGBoost)", "Suricata (ET Rules)", "Combined"]
     fpr_values = [
         fp_analysis["ml_fpr"],
         fp_analysis["suricata_fpr"],
@@ -162,7 +162,7 @@ def plot_false_positives(
     ]
     fp_counts = [
         fp_analysis["ml_fp"],
-        fp_analysis["suricata_fp"],
+        fp_analysis.get("suricata_security_fp", fp_analysis.get("suricata_fp", 0)),
         fp_analysis["combined_fp"],
     ]
     colors = [COLORS["ml"], COLORS["suricata"], COLORS["combined"]]

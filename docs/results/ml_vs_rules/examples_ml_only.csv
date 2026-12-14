@@ -1,11 +1,11 @@
-Src IP,Dst IP,Src Port,Dst Port,Protocol,Timestamp,Label,ml_detected,suricata_detected,overlap,suricata_signatures
-172.16.0.1,192.168.10.50,54812,8254,TCP,2017-07-07 02:52:00,PortScan,True,False,ml_only,
-172.16.0.1,192.168.10.50,57107,80,TCP,2017-07-07 04:11:00,DDoS,True,False,ml_only,
-172.16.0.1,192.168.10.50,51194,80,TCP,2017-07-07 03:57:00,DDoS,True,False,ml_only,
-172.16.0.1,192.168.10.50,23391,80,TCP,2017-07-07 04:02:00,DDoS,True,False,ml_only,
-172.16.0.1,192.168.10.50,62784,20005,TCP,2017-07-07 02:52:00,PortScan,True,False,ml_only,
-172.16.0.1,192.168.10.50,34025,5357,TCP,2017-07-07 02:51:00,PortScan,True,False,ml_only,
-172.16.0.1,192.168.10.50,25826,80,TCP,2017-07-07 04:04:00,DDoS,True,False,ml_only,
-172.16.0.1,192.168.10.50,53574,5004,TCP,2017-07-07 02:54:00,PortScan,True,False,ml_only,
-172.16.0.1,192.168.10.50,52714,52822,TCP,2017-07-07 02:55:00,PortScan,True,False,ml_only,
-172.16.0.1,192.168.10.50,48236,7007,TCP,2017-07-07 02:54:00,PortScan,True,False,ml_only,
+Src IP,Dst IP,Src Port,Dst Port,Protocol,Timestamp,Label,ml_detected,suricata_security_detected,overlap,suricata_security_signatures,suricata_signatures
+172.16.0.1,192.168.10.50,54812,8254,TCP,2017-07-07 14:52:00,PortScan,True,False,ml_only,,
+172.16.0.1,192.168.10.50,57107,80,TCP,2017-07-07 16:11:00,DDoS,True,False,ml_only,,SURICATA TCPv4 invalid checksum; SURICATA TCPv4 invalid checksum; SURICATA TCPv4 invalid checksum
+172.16.0.1,192.168.10.50,51194,80,TCP,2017-07-07 15:57:00,DDoS,True,False,ml_only,,SURICATA TCPv4 invalid checksum; SURICATA TCPv4 invalid checksum
+172.16.0.1,192.168.10.50,23391,80,TCP,2017-07-07 16:02:00,DDoS,True,False,ml_only,,SURICATA TCPv4 invalid checksum
+172.16.0.1,192.168.10.50,62784,20005,TCP,2017-07-07 14:52:00,PortScan,True,False,ml_only,,
+172.16.0.1,192.168.10.50,34025,5357,TCP,2017-07-07 14:51:00,PortScan,True,False,ml_only,,
+172.16.0.1,192.168.10.50,25826,80,TCP,2017-07-07 16:04:00,DDoS,True,False,ml_only,,SURICATA TCPv4 invalid checksum
+172.16.0.1,192.168.10.50,53574,5004,TCP,2017-07-07 14:54:00,PortScan,True,False,ml_only,,
+172.16.0.1,192.168.10.50,52714,52822,TCP,2017-07-07 14:55:00,PortScan,True,False,ml_only,,
+172.16.0.1,192.168.10.50,48236,7007,TCP,2017-07-07 14:54:00,PortScan,True,False,ml_only,,

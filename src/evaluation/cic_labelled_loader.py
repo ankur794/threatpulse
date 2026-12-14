@@ -24,6 +24,30 @@ PROTO_MAP = {6: "TCP", 17: "UDP", 1: "ICMP", 2: "IGMP"}
 PROTO_MAP_REV = {v: k for k, v in PROTO_MAP.items()}
 
 
+def _fix_12h_timestamps(ts: pd.Series) -> pd.Series:
+    """Fix CIC-IDS2017 12-hour clock timestamps that lack AM/PM.
+
+    CIC-IDS2017 GeneratedLabelledFlows uses a 12-hour clock with no AM/PM
+    indicator (e.g. "7/7/2017 3:57" means 15:57, not 03:57). The dataset
+    was collected during working hours (~08:00-18:00), so:
+      - Hours 8-12: correct as-is (morning)
+      - Hours 1-7: add 12 hours (afternoon/evening)
+
+    Returns a new Series with corrected timestamps.
+    """
+    hour = ts.dt.hour
+    needs_fix = (hour >= 1) & (hour <= 7)
+    n_fixed = needs_fix.sum()
+    if n_fixed > 0:
+        ts = ts.copy()
+        ts.loc[needs_fix] = ts.loc[needs_fix] + pd.Timedelta(hours=12)
+        logger.info(
+            f"12-hour clock fix: adjusted {n_fixed} timestamps "
+            f"(hours 1-7 -> 13-19)"
+        )
+    return ts
+
+
 def _detect_columns(df: pd.DataFrame) -> dict[str, str]:
     """Auto-detect column name variants and return a mapping to canonical names.
 
@@ -132,8 +156,9 @@ def load_labelled_flows(
     # Strip label whitespace
     df["Label"] = df["Label"].astype(str).str.strip()
 
-    # Parse timestamps - CIC uses dd/MM/yyyy HH:mm:ss or dd/MM/yyyy h:mm
+    # Parse timestamps - CIC uses dd/MM/yyyy h:mm (12-hour clock, no AM/PM)
     df["Timestamp"] = pd.to_datetime(df["Timestamp"], dayfirst=True, format="mixed")
+    df["Timestamp"] = _fix_12h_timestamps(df["Timestamp"])
 
     # Ensure numeric types for ports and duration
     df["Src Port"] = pd.to_numeric(df["Src Port"], errors="coerce").fillna(0).astype(int)

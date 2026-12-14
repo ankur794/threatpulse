@@ -9,9 +9,12 @@ import numpy as np
 import pytest
 
 from src.evaluation.eve_parser import parse_eve_alerts
-from src.evaluation.cic_labelled_loader import _detect_columns, PROTO_MAP
+from src.evaluation.cic_labelled_loader import (
+    _detect_columns, _fix_12h_timestamps, PROTO_MAP,
+)
 from src.evaluation.alert_matcher import (
     _build_flow_index,
+    classify_alert,
     match_alerts_to_flows,
     _detect_timezone_offset,
 )
@@ -364,3 +367,77 @@ class TestAlertMatcher:
         key = (frozenset({"1.2.3.4", "5.6.7.8"}), frozenset({80, 1234}), "TCP")
         assert key in index
         assert len(index[key]) == 2
+
+
+# ---------------------------------------------------------------------------
+# 12-hour timestamp fix tests
+# ---------------------------------------------------------------------------
+class TestFix12hTimestamps:
+    def test_hours_1_to_7_get_12_added(self):
+        """Hours 1-7 should be shifted to 13-19 (PM working hours)."""
+        ts = pd.to_datetime(pd.Series([
+            "2017-07-07 01:30:00",
+            "2017-07-07 03:57:00",
+            "2017-07-07 07:00:00",
+        ]))
+        fixed = _fix_12h_timestamps(ts)
+        assert fixed.iloc[0].hour == 13
+        assert fixed.iloc[1].hour == 15
+        assert fixed.iloc[2].hour == 19
+
+    def test_hours_8_to_12_unchanged(self):
+        """Hours 8-12 are morning and should not be changed."""
+        ts = pd.to_datetime(pd.Series([
+            "2017-07-07 08:00:00",
+            "2017-07-07 10:30:00",
+            "2017-07-07 12:00:00",
+        ]))
+        fixed = _fix_12h_timestamps(ts)
+        assert fixed.iloc[0].hour == 8
+        assert fixed.iloc[1].hour == 10
+        assert fixed.iloc[2].hour == 12
+
+    def test_hour_0_unchanged(self):
+        """Hour 0 (midnight) should not be changed (edge case)."""
+        ts = pd.to_datetime(pd.Series(["2017-07-07 00:00:00"]))
+        fixed = _fix_12h_timestamps(ts)
+        assert fixed.iloc[0].hour == 0
+
+    def test_portscan_window(self):
+        """PortScan at '1:55' should become 13:55 (within documented window)."""
+        ts = pd.to_datetime(pd.Series(["7/7/2017 1:55"]), dayfirst=True)
+        fixed = _fix_12h_timestamps(ts)
+        assert fixed.iloc[0].hour == 13
+        assert fixed.iloc[0].minute == 55
+
+    def test_ddos_window(self):
+        """DDoS at '3:57' should become 15:57 (within documented window)."""
+        ts = pd.to_datetime(pd.Series(["7/7/2017 3:57"]), dayfirst=True)
+        fixed = _fix_12h_timestamps(ts)
+        assert fixed.iloc[0].hour == 15
+        assert fixed.iloc[0].minute == 57
+
+    def test_does_not_mutate_input(self):
+        """The fix should return a new Series, not mutate the input."""
+        ts = pd.to_datetime(pd.Series(["2017-07-07 03:00:00"]))
+        original_hour = ts.iloc[0].hour
+        _fix_12h_timestamps(ts)
+        assert ts.iloc[0].hour == original_hour
+
+
+# ---------------------------------------------------------------------------
+# classify_alert tests
+# ---------------------------------------------------------------------------
+class TestClassifyAlert:
+    def test_suricata_prefix_is_anomaly(self):
+        assert classify_alert("SURICATA TCPv4 invalid checksum") == "protocol_anomaly"
+        assert classify_alert("SURICATA STREAM CLOSEWAIT FIN out of window") == "protocol_anomaly"
+
+    def test_et_prefix_is_security(self):
+        assert classify_alert("ET SCAN Behavioral Unusual Port") == "security"
+        assert classify_alert("ET INFO GNU/Linux APT User-Agent") == "security"
+        assert classify_alert("ET DNS Query to a *.pw domain") == "security"
+
+    def test_other_signatures_are_security(self):
+        assert classify_alert("GPL ATTACK_RESPONSE id check") == "security"
+        assert classify_alert("Custom Rule Detection") == "security"

@@ -19,8 +19,11 @@ def compute_overlap(
 ) -> pd.DataFrame:
     """Add ML predictions and compute overlap categories on the test set.
 
+    Uses suricata_security_detected (ET rules only, excluding protocol
+    anomalies like invalid checksums) for overlap computation.
+
     Args:
-        flows: Full flows DataFrame with 'suricata_detected' and 'Label' columns.
+        flows: Full flows DataFrame with suricata detection columns and 'Label'.
         ml_pred: Binary ML predictions (0/1) for the test set.
         test_indices: Indices into flows for the test set rows.
 
@@ -28,18 +31,22 @@ def compute_overlap(
         Test-set DataFrame with added columns:
         - ml_detected: bool
         - overlap: one of 'both', 'ml_only', 'suricata_only', 'neither'
+          (uses security-only Suricata detection)
         - is_attack: bool (ground truth)
     """
     test_df = flows.iloc[test_indices].copy()
     test_df["ml_detected"] = ml_pred.astype(bool)
     test_df["is_attack"] = test_df["Label"].str.upper() != "BENIGN"
 
-    # Overlap categories
+    # Use security-only detection for overlap (not protocol anomalies)
+    sur_det = test_df["suricata_security_detected"]
+
+    # Overlap categories (security alerts only)
     conditions = [
-        test_df["ml_detected"] & test_df["suricata_detected"],
-        test_df["ml_detected"] & ~test_df["suricata_detected"],
-        ~test_df["ml_detected"] & test_df["suricata_detected"],
-        ~test_df["ml_detected"] & ~test_df["suricata_detected"],
+        test_df["ml_detected"] & sur_det,
+        test_df["ml_detected"] & ~sur_det,
+        ~test_df["ml_detected"] & sur_det,
+        ~test_df["ml_detected"] & ~sur_det,
     ]
     choices = ["both", "ml_only", "suricata_only", "neither"]
     test_df["overlap"] = np.select(conditions, choices, default="neither")
@@ -50,10 +57,14 @@ def compute_overlap(
 def per_attack_metrics(test_df: pd.DataFrame) -> dict:
     """Compute detection metrics per attack type.
 
+    Uses suricata_security_detected (ET rules only) for Suricata metrics,
+    excluding protocol anomaly alerts.
+
     Returns:
         Dict mapping attack_type -> {
             count, ml_detected, suricata_detected, both, ml_only,
-            suricata_only, neither, ml_recall, suricata_recall, combined_recall
+            suricata_only, neither, ml_recall, suricata_recall, combined_recall,
+            suricata_anomaly_detected
         }
     """
     results = {}
@@ -64,83 +75,89 @@ def per_attack_metrics(test_df: pd.DataFrame) -> dict:
         n = len(subset)
 
         ml_det = subset["ml_detected"].sum()
-        sur_det = subset["suricata_detected"].sum()
+        sur_sec_det = subset["suricata_security_detected"].sum()
+        sur_any_det = subset["suricata_detected"].sum()
         both = ((subset["overlap"] == "both")).sum()
         ml_only = ((subset["overlap"] == "ml_only")).sum()
         sur_only = ((subset["overlap"] == "suricata_only")).sum()
         neither = ((subset["overlap"] == "neither")).sum()
-        combined = (subset["ml_detected"] | subset["suricata_detected"]).sum()
+        combined = (subset["ml_detected"] | subset["suricata_security_detected"]).sum()
 
         results[label] = {
             "count": int(n),
             "ml_detected": int(ml_det),
-            "suricata_detected": int(sur_det),
+            "suricata_detected": int(sur_sec_det),
+            "suricata_anomaly_detected": int(sur_any_det - sur_sec_det),
             "both": int(both),
             "ml_only": int(ml_only),
             "suricata_only": int(sur_only),
             "neither": int(neither),
             "ml_recall": round(ml_det / n, 4) if n > 0 else 0.0,
-            "suricata_recall": round(sur_det / n, 4) if n > 0 else 0.0,
+            "suricata_recall": round(sur_sec_det / n, 4) if n > 0 else 0.0,
             "combined_recall": round(combined / n, 4) if n > 0 else 0.0,
         }
 
     return results
 
 
+def _collect_sigs(df: pd.DataFrame, col: str, top_n: int = 10) -> list[dict]:
+    """Collect and count signatures from a list-valued column."""
+    all_sigs = []
+    for sigs in df[col]:
+        if isinstance(sigs, list):
+            all_sigs.extend(sigs)
+    if not all_sigs:
+        return []
+    sig_counts = pd.Series(all_sigs).value_counts().head(top_n)
+    return [{"signature": sig, "count": int(cnt)} for sig, cnt in sig_counts.items()]
+
+
 def false_positive_analysis(test_df: pd.DataFrame) -> dict:
     """Analyze false positives on benign flows.
 
-    Returns:
-        Dict with FP counts, rates, and top Suricata signatures on benign flows.
+    Reports security-alert FPR (for metrics) and protocol-anomaly FPs
+    separately (as noise).
     """
     benign = test_df[~test_df["is_attack"]]
     n_benign = len(benign)
 
     ml_fp = benign["ml_detected"].sum()
-    sur_fp = benign["suricata_detected"].sum()
-    combined_fp = (benign["ml_detected"] | benign["suricata_detected"]).sum()
+    sur_sec_fp = benign["suricata_security_detected"].sum()
+    sur_any_fp = benign["suricata_detected"].sum()
+    combined_fp = (benign["ml_detected"] | benign["suricata_security_detected"]).sum()
 
-    # Top Suricata signatures on benign flows
-    sur_benign = benign[benign["suricata_detected"]]
-    top_sigs_benign = []
-    if not sur_benign.empty and "suricata_signatures" in sur_benign.columns:
-        all_sigs = []
-        for sigs in sur_benign["suricata_signatures"]:
-            if isinstance(sigs, list):
-                all_sigs.extend(sigs)
-        if all_sigs:
-            sig_counts = pd.Series(all_sigs).value_counts().head(10)
-            top_sigs_benign = [
-                {"signature": sig, "count": int(cnt)}
-                for sig, cnt in sig_counts.items()
-            ]
-
-    # Top Suricata signatures on attack flows
+    # Top security signatures on benign and attack flows
+    top_sec_benign = _collect_sigs(
+        benign[benign["suricata_security_detected"]], "suricata_security_signatures"
+    )
     attack = test_df[test_df["is_attack"]]
-    sur_attack = attack[attack["suricata_detected"]]
-    top_sigs_attack = []
-    if not sur_attack.empty and "suricata_signatures" in sur_attack.columns:
-        all_sigs = []
-        for sigs in sur_attack["suricata_signatures"]:
-            if isinstance(sigs, list):
-                all_sigs.extend(sigs)
-        if all_sigs:
-            sig_counts = pd.Series(all_sigs).value_counts().head(10)
-            top_sigs_attack = [
-                {"signature": sig, "count": int(cnt)}
-                for sig, cnt in sig_counts.items()
-            ]
+    top_sec_attack = _collect_sigs(
+        attack[attack["suricata_security_detected"]], "suricata_security_signatures"
+    )
+
+    # Protocol anomaly noise stats
+    anomaly_only_fp = int(sur_any_fp - sur_sec_fp)
+    top_anomaly_benign = _collect_sigs(
+        benign[benign["suricata_detected"]], "suricata_signatures"
+    )
+    # Filter to only SURICATA-prefixed sigs
+    top_anomaly_benign = [
+        s for s in top_anomaly_benign if s["signature"].startswith("SURICATA ")
+    ][:10]
 
     return {
         "n_benign": int(n_benign),
         "ml_fp": int(ml_fp),
-        "suricata_fp": int(sur_fp),
+        "suricata_security_fp": int(sur_sec_fp),
+        "suricata_anomaly_fp": int(anomaly_only_fp),
         "combined_fp": int(combined_fp),
         "ml_fpr": round(ml_fp / n_benign, 4) if n_benign > 0 else 0.0,
-        "suricata_fpr": round(sur_fp / n_benign, 4) if n_benign > 0 else 0.0,
+        "suricata_fpr": round(sur_sec_fp / n_benign, 4) if n_benign > 0 else 0.0,
+        "suricata_anomaly_fpr": round(anomaly_only_fp / n_benign, 4) if n_benign > 0 else 0.0,
         "combined_fpr": round(combined_fp / n_benign, 4) if n_benign > 0 else 0.0,
-        "top_suricata_sigs_on_benign": top_sigs_benign,
-        "top_suricata_sigs_on_attacks": top_sigs_attack,
+        "top_security_sigs_on_benign": top_sec_benign,
+        "top_security_sigs_on_attacks": top_sec_attack,
+        "top_anomaly_sigs_on_benign": top_anomaly_benign,
     }
 
 
@@ -166,8 +183,8 @@ def save_example_flows(
     # Columns to include in example CSVs
     keep_cols = [
         "Src IP", "Dst IP", "Src Port", "Dst Port", "Protocol",
-        "Timestamp", "Label", "ml_detected", "suricata_detected",
-        "overlap", "suricata_signatures",
+        "Timestamp", "Label", "ml_detected", "suricata_security_detected",
+        "overlap", "suricata_security_signatures", "suricata_signatures",
     ]
     keep_cols = [c for c in keep_cols if c in test_df.columns]
 
@@ -216,7 +233,7 @@ def build_comparison_metrics(
     attack_metrics = per_attack_metrics(test_df)
     fp_analysis = false_positive_analysis(test_df)
 
-    # Overall detection rates on attack flows
+    # Overall detection rates on attack flows (security alerts only for Suricata)
     attack_df = test_df[test_df["is_attack"]]
     n_attack = len(attack_df)
     benign_df = test_df[~test_df["is_attack"]]
@@ -233,14 +250,14 @@ def build_comparison_metrics(
             "roc_auc": ml_metrics.get("roc_auc"),
         },
         "suricata": {
-            "attack_recall": round(attack_df["suricata_detected"].sum() / n_attack, 4) if n_attack > 0 else 0.0,
+            "attack_recall": round(attack_df["suricata_security_detected"].sum() / n_attack, 4) if n_attack > 0 else 0.0,
             "fpr": fp_analysis["suricata_fpr"],
             "total_alerts": match_stats.get("total_alerts", 0),
             "matched_alerts": match_stats.get("matched_alerts", 0),
         },
         "combined": {
             "attack_recall": round(
-                (attack_df["ml_detected"] | attack_df["suricata_detected"]).sum() / n_attack, 4
+                (attack_df["ml_detected"] | attack_df["suricata_security_detected"]).sum() / n_attack, 4
             ) if n_attack > 0 else 0.0,
             "fpr": fp_analysis["combined_fpr"],
         },

@@ -12,44 +12,47 @@
     },
     "suricata": {
       "attack_recall": 0.0,
-      "fpr": 0.0247,
+      "fpr": 0.0026,
       "total_alerts": 1412399,
-      "matched_alerts": 877608
+      "matched_alerts": 1404711
     },
     "combined": {
       "attack_recall": 0.9953,
-      "fpr": 0.0249
+      "fpr": 0.0028
     }
   },
   "per_attack_type": {
     "BENIGN": {
       "count": 124178,
       "ml_detected": 29,
-      "suricata_detected": 3068,
-      "both": 1,
-      "ml_only": 28,
-      "suricata_only": 3067,
-      "neither": 121082,
+      "suricata_detected": 317,
+      "suricata_anomaly_detected": 30039,
+      "both": 0,
+      "ml_only": 29,
+      "suricata_only": 317,
+      "neither": 123832,
       "ml_recall": 0.0002,
-      "suricata_recall": 0.0247,
-      "combined_recall": 0.0249
+      "suricata_recall": 0.0026,
+      "combined_recall": 0.0028
     },
     "Bot": {
       "count": 607,
       "ml_detected": 236,
-      "suricata_detected": 1,
+      "suricata_detected": 0,
+      "suricata_anomaly_detected": 45,
       "both": 0,
       "ml_only": 236,
-      "suricata_only": 1,
-      "neither": 370,
+      "suricata_only": 0,
+      "neither": 371,
       "ml_recall": 0.3888,
-      "suricata_recall": 0.0016,
-      "combined_recall": 0.3904
+      "suricata_recall": 0.0,
+      "combined_recall": 0.3888
     },
     "DDoS": {
       "count": 38272,
       "ml_detected": 38239,
       "suricata_detected": 0,
+      "suricata_anomaly_detected": 38265,
       "both": 0,
       "ml_only": 38239,
       "suricata_only": 0,
@@ -61,9 +64,10 @@
     "PortScan": {
       "count": 47757,
       "ml_detected": 47753,
-      "suricata_detected": 0,
-      "both": 0,
-      "ml_only": 47753,
+      "suricata_detected": 2,
+      "suricata_anomaly_detected": 45,
+      "both": 2,
+      "ml_only": 47751,
       "suricata_only": 0,
       "neither": 4,
       "ml_recall": 0.9999,
@@ -74,69 +78,116 @@
   "false_positive_analysis": {
     "n_benign": 124178,
     "ml_fp": 29,
-    "suricata_fp": 3068,
-    "combined_fp": 3096,
+    "suricata_security_fp": 317,
+    "suricata_anomaly_fp": 30039,
+    "combined_fp": 346,
     "ml_fpr": 0.0002,
-    "suricata_fpr": 0.0247,
-    "combined_fpr": 0.0249,
-    "top_suricata_sigs_on_benign": [
-      {
-        "signature": "SURICATA TCPv4 invalid checksum",
-        "count": 161059
-      },
-      {
-        "signature": "SURICATA HTTP Response excessive header repetition",
-        "count": 676
-      },
+    "suricata_fpr": 0.0026,
+    "suricata_anomaly_fpr": 0.2419,
+    "combined_fpr": 0.0028,
+    "top_security_sigs_on_benign": [
       {
         "signature": "ET INFO GNU/Linux APT User-Agent Outbound likely related to package management",
-        "count": 43
+        "count": 162
+      },
+      {
+        "signature": "ET INFO TLS Handshake Failure",
+        "count": 103
       },
       {
         "signature": "ET USER_AGENTS Microsoft Device Metadata Retrieval Client User-Agent",
-        "count": 22
+        "count": 80
       },
       {
-        "signature": "SURICATA STREAM excessive retransmissions",
-        "count": 13
+        "signature": "ET DNS Query for .to TLD",
+        "count": 54
+      },
+      {
+        "signature": "ET INFO Session Traversal Utilities for NAT (STUN Binding Request)",
+        "count": 41
+      },
+      {
+        "signature": "ET INFO Observed DNS Query to .biz TLD",
+        "count": 36
+      },
+      {
+        "signature": "ET INFO NTLM Session Setup Request - Negotiate",
+        "count": 32
+      },
+      {
+        "signature": "ET INFO NTLM Session Setup Request - Auth",
+        "count": 32
+      },
+      {
+        "signature": "ET INFO NTLMv1 Session Setup Response - Challenge",
+        "count": 32
+      },
+      {
+        "signature": "ET DNS Query for .cc TLD",
+        "count": 23
+      }
+    ],
+    "top_security_sigs_on_attacks": [
+      {
+        "signature": "ET SCAN Behavioral Unusual Port 1434 traffic Potential Scan or Infection",
+        "count": 1
+      },
+      {
+        "signature": "ET SCAN Behavioral Unusual Port 1433 traffic Potential Scan or Infection",
+        "count": 1
+      }
+    ],
+    "top_anomaly_sigs_on_benign": [
+      {
+        "signature": "SURICATA TCPv4 invalid checksum",
+        "count": 439701
+      },
+      {
+        "signature": "SURICATA HTTP Response excessive header repetition",
+        "count": 3942
       },
       {
         "signature": "SURICATA STREAM CLOSEWAIT FIN out of window",
-        "count": 5
+        "count": 748
       },
       {
-        "signature": "SURICATA STREAM reassembly overlap with different data",
-        "count": 4
+        "signature": "SURICATA STREAM FIN out of window",
+        "count": 442
       },
       {
-        "signature": "ET INFO Windows OS Submitting USB Metadata to Microsoft",
-        "count": 4
+        "signature": "SURICATA STREAM Packet with invalid ack",
+        "count": 318
+      },
+      {
+        "signature": "SURICATA STREAM SHUTDOWN RST invalid ack",
+        "count": 318
+      },
+      {
+        "signature": "SURICATA Kerberos 5 weak encryption parameters",
+        "count": 217
       },
       {
         "signature": "SURICATA Applayer Detect protocol only one direction",
-        "count": 4
-      },
-      {
-        "signature": "SURICATA SMB file overlap",
-        "count": 2
-      }
-    ],
-    "top_suricata_sigs_on_attacks": [
-      {
-        "signature": "SURICATA STREAM CLOSEWAIT FIN out of window",
-        "count": 1
+        "count": 153
       }
     ]
   },
   "match_stats": {
     "total_alerts": 1412399,
-    "matched_alerts": 877608,
-    "unmatched_alerts": 534791,
-    "match_rate": 0.6214,
-    "flows_with_alerts": 10181,
+    "matched_alerts": 1404711,
+    "unmatched_alerts": 7688,
+    "match_rate": 0.9946,
+    "flows_with_alerts": 230113,
+    "flows_with_security_alerts": 1118,
     "total_flows": 702713,
     "tz_offset_hours": 3.0,
-    "tolerance_seconds": 1.0
+    "tolerance_seconds": 60.0,
+    "alert_breakdown": {
+      "total_security": 1545,
+      "total_protocol_anomaly": 1410854,
+      "matched_security": 1467,
+      "matched_protocol_anomaly": 1403244
+    }
   },
   "ml_metrics": {
     "accuracy": 0.9979,
@@ -161,15 +212,15 @@
     "train_size": 491899,
     "test_size": 210814
   },
-  "generated_at": "2026-12-14T01:50:34.900670+00:00",
+  "generated_at": "2026-12-14T02:19:02.180389+00:00",
   "experiment": "ml_vs_rules_70_30_split",
   "dataset": "CIC-IDS2017 Friday GeneratedLabelledFlows",
   "n_friday_flows": 702713,
   "example_files": {
-    "both": "/Users/ankurbajaj/Documents/my-new-project/threatpulse/docs/results/ml_vs_rules/examples_both.csv",
-    "ml_only": "/Users/ankurbajaj/Documents/my-new-project/threatpulse/docs/results/ml_vs_rules/examples_ml_only.csv",
-    "suricata_only": "/Users/ankurbajaj/Documents/my-new-project/threatpulse/docs/results/ml_vs_rules/examples_suricata_only.csv",
-    "neither": "/Users/ankurbajaj/Documents/my-new-project/threatpulse/docs/results/ml_vs_rules/examples_neither.csv"
+    "both": "docs/results/ml_vs_rules/examples_both.csv",
+    "ml_only": "docs/results/ml_vs_rules/examples_ml_only.csv",
+    "suricata_only": "docs/results/ml_vs_rules/examples_suricata_only.csv",
+    "neither": "docs/results/ml_vs_rules/examples_neither.csv"
   },
   "temporal_experiment": {
     "description": "Train Mon-Thu, test all Friday",
