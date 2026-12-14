@@ -4,12 +4,13 @@ import json
 import streamlit as st
 import pandas as pd
 import numpy as np
+import plotly.graph_objects as go
 from pathlib import Path
 from sklearn.metrics import roc_curve, auc
 from sklearn.preprocessing import label_binarize
 
 from dashboard.components.charts import confusion_matrix_heatmap, feature_importance_chart, roc_curve_chart
-from dashboard.styles.theme import PLOTLY_TEMPLATE
+from dashboard.styles.theme import PLOTLY_TEMPLATE, COLORS
 
 RESULTS_DIR = Path(__file__).resolve().parent.parent.parent / "docs" / "results"
 
@@ -35,6 +36,12 @@ def _render_real_evaluation():
         metrics = json.load(f)
 
     st.markdown("---")
+    st.markdown(
+        '<div style="background:rgba(16,185,129,0.08);border:1px solid rgba(16,185,129,0.25);'
+        'border-radius:8px;padding:8px 16px;margin-bottom:16px;font-size:0.8rem;color:#34d399;">'
+        'Real data: <b>UNSW-NB15</b></div>',
+        unsafe_allow_html=True,
+    )
     st.subheader("Real Evaluation (UNSW-NB15 Test Set)")
     st.caption(
         "These metrics are from the official UNSW-NB15 test set (82,332 samples). "
@@ -72,6 +79,56 @@ def _render_real_evaluation():
         st.image(str(roc_path), caption="Isolation Forest ROC: Normal vs Attack")
 
 
+def _apply_theme(fig: go.Figure, title: str = "") -> go.Figure:
+    layout = dict(PLOTLY_TEMPLATE["layout"])
+    layout.pop("title", None)
+    fig.update_layout(**layout)
+    if title:
+        fig.update_layout(title=dict(text=title, font=dict(size=14, color=COLORS["text_secondary"])))
+    return fig
+
+
+def _cross_dataset_plotly_charts(metrics: dict):
+    """Render cross-dataset comparison as Plotly grouped bar charts."""
+    exp_labels = {
+        "in_domain_unsw": "UNSW->UNSW",
+        "cross_unsw_to_cic": "UNSW->CIC",
+        "cross_cic_to_unsw": "CIC->UNSW",
+        "in_domain_cic": "CIC->CIC",
+    }
+    metric_names = ["accuracy", "macro_f1", "roc_auc"]
+    metric_colors = ["#06b6d4", "#3b82f6", "#10b981"]
+
+    for mode_key, mode_title in [("binary", "Binary"), ("multiclass", "Multi-class")]:
+        mode_data = metrics.get(mode_key, {})
+        if not mode_data:
+            continue
+
+        fig = go.Figure()
+        exps = list(exp_labels.keys())
+        x_labels = [exp_labels[e] for e in exps]
+
+        for m_name, m_color in zip(metric_names, metric_colors):
+            vals = [mode_data.get(e, {}).get(m_name, 0) for e in exps]
+            fig.add_trace(go.Bar(
+                name=m_name.replace("_", " ").title(),
+                x=x_labels, y=vals,
+                marker_color=m_color,
+                text=[f"{v:.3f}" for v in vals],
+                textposition="outside",
+                textfont=dict(size=9),
+            ))
+
+        _apply_theme(fig, f"{mode_title} Classification Comparison")
+        fig.update_layout(
+            barmode="group",
+            yaxis=dict(range=[0, 1.15]),
+            legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="center", x=0.5),
+            height=380,
+        )
+        st.plotly_chart(fig, use_container_width=True)
+
+
 def _render_cross_dataset():
     """Show cross-dataset generalisation results (UNSW-NB15 vs CIC-IDS2017)."""
     cross_dir = RESULTS_DIR / "cross_dataset"
@@ -91,6 +148,12 @@ def _render_cross_dataset():
         metrics = json.load(f)
 
     st.markdown("---")
+    st.markdown(
+        '<div style="background:rgba(16,185,129,0.08);border:1px solid rgba(16,185,129,0.25);'
+        'border-radius:8px;padding:8px 16px;margin-bottom:16px;font-size:0.8rem;color:#34d399;">'
+        'Real data: <b>UNSW-NB15 + CIC-IDS2017</b></div>',
+        unsafe_allow_html=True,
+    )
     st.subheader("Cross-Dataset Generalisation (UNSW-NB15 vs CIC-IDS2017)")
     st.caption(
         "Train on one dataset, test on another to measure how well the model generalises. "
@@ -122,17 +185,11 @@ def _render_cross_dataset():
             st.markdown("**Binary Classification (Normal vs Attack)**")
             st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
 
-    # Comparison chart images
-    binary_chart = cross_dir / "binary_comparison.png"
-    multi_chart = cross_dir / "multiclass_comparison.png"
+    # Plotly comparison charts (dark theme)
+    _cross_dataset_plotly_charts(metrics)
+
+    # Feature distribution shift (kept as PNG - requires raw data)
     dist_chart = cross_dir / "feature_distributions.png"
-
-    if binary_chart.exists():
-        st.image(str(binary_chart), caption="Binary Classification Comparison")
-
-    if multi_chart.exists():
-        st.image(str(multi_chart), caption="Multi-class Classification Comparison")
-
     if dist_chart.exists():
         st.image(str(dist_chart), caption="Feature Distribution Shift Between Datasets")
 

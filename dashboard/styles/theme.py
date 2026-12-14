@@ -244,6 +244,15 @@ CUSTOM_CSS = """
     ::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 3px; }
     ::-webkit-scrollbar-thumb:hover { background: #334155; }
 
+    /* ---- KPI card word-break fix ---- */
+    div[data-testid="stMetric"] label,
+    div[data-testid="stMetric"] [data-testid="stMetricValue"],
+    div[data-testid="stMetric"] [data-testid="stMetricDelta"] {
+        word-break: keep-all !important;
+        overflow-wrap: normal !important;
+        white-space: nowrap !important;
+    }
+
     /* ---- Mobile responsive ---- */
     @media (max-width: 768px) {
         div[data-testid="stMetric"] {
@@ -251,6 +260,24 @@ CUSTOM_CSS = """
         }
         div[data-testid="stMetric"] [data-testid="stMetricValue"] {
             font-size: 1.3rem !important;
+        }
+        /* Force KPI columns to stack on mobile */
+        div[data-testid="stHorizontalBlock"] {
+            flex-wrap: wrap !important;
+        }
+        div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] {
+            min-width: 100% !important;
+            flex: 1 1 100% !important;
+        }
+    }
+    @media (min-width: 769px) and (max-width: 1024px) {
+        /* Medium screens: 2 cards per row */
+        div[data-testid="stHorizontalBlock"] {
+            flex-wrap: wrap !important;
+        }
+        div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] {
+            min-width: 45% !important;
+            flex: 1 1 45% !important;
         }
     }
 

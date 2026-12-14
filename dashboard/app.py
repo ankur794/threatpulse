@@ -155,6 +155,16 @@ def _demo_banner():
         )
 
 
+def _real_data_badge(dataset: str = "CIC-IDS2017"):
+    """Show a green badge for pages using real (non-synthetic) data."""
+    st.markdown(
+        f'<div style="background:rgba(16,185,129,0.08);border:1px solid rgba(16,185,129,0.25);'
+        f'border-radius:8px;padding:8px 16px;margin-bottom:16px;font-size:0.8rem;color:#34d399;">'
+        f'Real data: <b>{dataset}</b></div>',
+        unsafe_allow_html=True,
+    )
+
+
 def main():
     st.set_page_config(
         page_title="ThreatPulse | Network Threat Detection",
@@ -174,23 +184,7 @@ def main():
             st.session_state["results"] = load_detection_results()
             st.session_state["data_source"] = _detect_data_source()
 
-    # Data source badge
-    data_source = st.session_state.get("data_source", "synthetic")
-    if data_source == "synthetic":
-        badge_color = "#f59e0b"
-        badge_text = "DEMO DATA (SYNTHETIC)"
-    else:
-        badge_color = "#10b981"
-        badge_text = "UNSW-NB15"
-    st.sidebar.markdown(f"""
-    <div style="text-align:center;margin-bottom:8px;">
-        <span style="padding:4px 10px;background:rgba({badge_color[1:3]},{badge_color[3:5]},{badge_color[5:7]},0.15);
-               border:1px solid {badge_color};border-radius:4px;color:{badge_color};
-               font-size:0.6rem;font-weight:700;letter-spacing:0.08em;">{badge_text}</span>
-    </div>
-    """, unsafe_allow_html=True)
-
-    # Navigation
+    # Navigation (before badge so we know what page we're on)
     page = st.sidebar.radio(
         "NAVIGATION",
         list(NAV_ICONS.keys()),
@@ -246,10 +240,13 @@ def main():
     </div>
     """, unsafe_allow_html=True)
 
-    # Demo data banner (shown on every page)
-    _demo_banner()
+    # Pages that use synthetic demo data
+    SYNTHETIC_PAGES = {"Overview", "Detections", "Threat Intel", "Reports"}
 
-    # Page routing
+    # Page routing with per-page data banners
+    if page in SYNTHETIC_PAGES:
+        _demo_banner()
+
     if page == "Overview":
         from dashboard.views.p01_overview import render
         render(results)
@@ -260,12 +257,15 @@ def main():
         from dashboard.views.p03_threat_intel import render
         render(results)
     elif page == "Analytics":
+        # Analytics mixes synthetic model artifacts with real evaluation results;
+        # the page itself labels each section appropriately.
         from dashboard.views.p04_analytics import render
         render(results)
     elif page == "Reports":
         from dashboard.views.p05_reports import render
         render(results)
     elif page == "ML vs Rules":
+        _real_data_badge("CIC-IDS2017")
         from dashboard.views.p06_ml_vs_rules import render
         render(results)
 
