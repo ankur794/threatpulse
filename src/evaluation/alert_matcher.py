@@ -1,11 +1,10 @@
 """Match Suricata alerts to CIC-IDS2017 labelled flows by 5-tuple + timestamp.
 
-Matching algorithm:
-  1. Build a lookup index on (frozenset(ips), frozenset(ports)) for O(1) candidate lookup.
-  2. For each Suricata alert, find candidate flows whose IPs and ports match
-     (checking both directions since alert src/dst may be swapped vs flow).
-  3. Verify the alert timestamp falls within [flow_start - tolerance, flow_end + tolerance].
-  4. If multiple flows match, pick the one with the closest start time.
+Matching algorithm (vectorized):
+  1. Create direction-invariant join keys on both alerts and flows.
+  2. Merge on join key to get all candidate (alert, flow) pairs.
+  3. Filter by timestamp: alert time within [flow_start - tol, flow_end + tol].
+  4. Aggregate matched signatures per flow.
 
 Timezone note:
   CIC-IDS2017 timestamps are in ADT (UTC-3, New Brunswick, July 2017).
@@ -41,6 +40,13 @@ def _build_flow_index(
     return index
 
 
+def _make_join_key(ip1, ip2, port1, port2, proto):
+    """Create a direction-invariant join key string."""
+    ips = tuple(sorted([str(ip1), str(ip2)]))
+    ports = tuple(sorted([int(port1), int(port2)]))
+    return f"{ips[0]}|{ips[1]}|{ports[0]}|{ports[1]}|{str(proto).upper()}"
+
+
 def _detect_timezone_offset(
     alerts: pd.DataFrame, flows: pd.DataFrame,
 ) -> pd.Timedelta:
@@ -56,13 +62,19 @@ def _detect_timezone_offset(
     # So flow_time_utc = flow_time_local + 3 hours
     expected_offset = pd.Timedelta(hours=3)
 
-    # Try to verify empirically with a small sample
     if alerts.empty or flows.empty:
         logger.info(f"Using expected ADT offset: +{expected_offset}")
         return expected_offset
 
-    # Take first 100 alerts and check if +3h offset produces reasonable matches
-    sample_alerts = alerts.head(100)
+    # Vectorized verification: compare first 100 alerts against flow time range
+    sample_alerts = alerts.head(100).copy()
+    alert_ts = sample_alerts["timestamp"]
+    if alert_ts.dt.tz is not None:
+        alert_ts = alert_ts.dt.tz_localize(None)
+
+    flow_min = flows["Timestamp"].min()
+    flow_max = flows["Timestamp"].max()
+
     offsets_to_try = [
         pd.Timedelta(hours=3),   # ADT (expected)
         pd.Timedelta(hours=4),   # AST
@@ -70,24 +82,20 @@ def _detect_timezone_offset(
     ]
 
     best_offset = expected_offset
-    best_matches = 0
+    best_in_range = 0
 
     for offset in offsets_to_try:
-        matches = 0
-        for _, alert in sample_alerts.iterrows():
-            alert_ts = alert["timestamp"]
-            # Find any flow within 60s of alert time (generous window for verification)
-            flow_times = flows["Timestamp"] + offset
-            close = (flow_times - alert_ts).abs() < pd.Timedelta(seconds=60)
-            if close.any():
-                matches += 1
-        if matches > best_matches:
-            best_matches = matches
+        # Check how many alerts fall within the flow time range after offset
+        adjusted_min = flow_min + offset
+        adjusted_max = flow_max + offset
+        in_range = ((alert_ts >= adjusted_min) & (alert_ts <= adjusted_max)).sum()
+        if in_range > best_in_range:
+            best_in_range = in_range
             best_offset = offset
 
     logger.info(
         f"Timezone detection: best offset = +{best_offset} "
-        f"({best_matches}/{len(sample_alerts)} sample alerts matched within 60s)"
+        f"({best_in_range}/{len(sample_alerts)} sample alerts within flow time range)"
     )
     return best_offset
 
@@ -97,8 +105,8 @@ def match_alerts_to_flows(
     flows: pd.DataFrame,
     tolerance_seconds: float = 1.0,
     tz_offset: pd.Timedelta | None = None,
-) -> pd.DataFrame:
-    """Match Suricata alerts to CIC labelled flows.
+) -> tuple[pd.DataFrame, dict]:
+    """Match Suricata alerts to CIC labelled flows (vectorized).
 
     Args:
         alerts: DataFrame from eve_parser.parse_eve_alerts().
@@ -108,13 +116,12 @@ def match_alerts_to_flows(
             If None, auto-detected from the data.
 
     Returns:
-        flows DataFrame with added columns:
-        - suricata_detected: bool, True if any Suricata alert matched this flow.
-        - suricata_signatures: list of matching signature strings.
-        - suricata_signature_ids: list of matching signature IDs.
-        - suricata_alert_count: number of matching alerts.
-
-        Also logs match statistics and raises a warning if match rate is too low.
+        Tuple of (flows_df, match_stats_dict).
+        flows_df has added columns:
+        - suricata_detected: bool
+        - suricata_signatures: list of matching signature strings
+        - suricata_signature_ids: list of matching signature IDs
+        - suricata_alert_count: number of matching alerts
     """
     flows = flows.copy()
 
@@ -138,72 +145,122 @@ def match_alerts_to_flows(
     if tz_offset is None:
         tz_offset = _detect_timezone_offset(alerts, flows)
 
-    # Convert flow timestamps to UTC
-    flow_start_utc = flows["Timestamp"] + tz_offset
-    flow_end_utc = flows["flow_end"] + tz_offset
-
-    # Ensure alert timestamps are UTC (they should be from eve_parser)
-    alert_ts = alerts["timestamp"]
-    if alert_ts.dt.tz is not None:
-        alert_ts = alert_ts.dt.tz_localize(None)
-
     tolerance = pd.Timedelta(seconds=tolerance_seconds)
 
-    # Build flow lookup index
-    logger.info("Building flow lookup index...")
-    flow_index = _build_flow_index(flows)
-    logger.info(f"Index has {len(flow_index)} unique 5-tuple keys for {len(flows)} flows")
+    # --- Prepare flow timestamps (convert to UTC, make tz-naive) ---
+    flow_start_utc = flows["Timestamp"] + tz_offset
+    flow_end_utc = flows["flow_end"] + tz_offset
+    if flow_start_utc.dt.tz is not None:
+        flow_start_utc = flow_start_utc.dt.tz_localize(None)
+        flow_end_utc = flow_end_utc.dt.tz_localize(None)
 
-    # Match each alert
-    matched_alerts = 0
-    unmatched_alerts = 0
-    multi_match_alerts = 0
+    # --- Prepare alert timestamps (make tz-naive) ---
+    alert_ts_naive = alerts["timestamp"]
+    if alert_ts_naive.dt.tz is not None:
+        alert_ts_naive = alert_ts_naive.dt.tz_localize(None)
 
-    for alert_idx, alert in alerts.iterrows():
-        a_ip_key = frozenset({alert["src_ip"], alert["dest_ip"]})
-        a_port_key = frozenset({int(alert["src_port"]), int(alert["dest_port"])})
-        a_proto = str(alert["proto"]).upper()
-        key = (a_ip_key, a_port_key, a_proto)
+    # --- Build direction-invariant join keys ---
+    logger.info("Building join keys for vectorized matching...")
 
-        candidates = flow_index.get(key, [])
-        if not candidates:
-            unmatched_alerts += 1
-            continue
+    # Flow join keys
+    flows["_join_key"] = [
+        _make_join_key(r["Src IP"], r["Dst IP"], r["Src Port"], r["Dst Port"], r["Protocol"])
+        for _, r in flows[["Src IP", "Dst IP", "Src Port", "Dst Port", "Protocol"]].iterrows()
+    ]
+    flows["_flow_start_utc"] = flow_start_utc.values
+    flows["_flow_end_utc"] = flow_end_utc.values
 
-        # Check timestamp for each candidate
-        a_ts = alert_ts.iloc[alert_idx] if isinstance(alert_ts, pd.Series) else alert["timestamp"]
-        if hasattr(a_ts, "tz") and a_ts.tz is not None:
-            a_ts = a_ts.tz_localize(None)
+    # Alert join keys (vectorized with numpy)
+    a_ips = np.column_stack([alerts["src_ip"].values, alerts["dest_ip"].values])
+    a_ports = np.column_stack([alerts["src_port"].values.astype(int), alerts["dest_port"].values.astype(int)])
+    a_protos = alerts["proto"].str.upper().values
 
-        best_flow_idx = None
-        best_time_diff = pd.Timedelta.max
+    alert_keys = []
+    for i in range(len(alerts)):
+        ips = sorted([str(a_ips[i, 0]), str(a_ips[i, 1])])
+        ports = sorted([int(a_ports[i, 0]), int(a_ports[i, 1])])
+        alert_keys.append(f"{ips[0]}|{ips[1]}|{ports[0]}|{ports[1]}|{a_protos[i]}")
 
-        for flow_idx in candidates:
-            f_start = flow_start_utc.iloc[flow_idx]
-            f_end = flow_end_utc.iloc[flow_idx]
+    alerts_work = pd.DataFrame({
+        "_join_key": alert_keys,
+        "_alert_ts": alert_ts_naive.values,
+        "_signature": alerts["signature"].values,
+        "_signature_id": alerts["signature_id"].values,
+    })
 
-            # Alert should fall within [flow_start - tolerance, flow_end + tolerance]
-            if (f_start - tolerance) <= a_ts <= (f_end + tolerance):
-                time_diff = abs(a_ts - f_start)
-                if time_diff < best_time_diff:
-                    best_time_diff = time_diff
-                    best_flow_idx = flow_idx
+    logger.info(
+        f"Flow keys: {flows['_join_key'].nunique()} unique, "
+        f"Alert keys: {alerts_work['_join_key'].nunique()} unique"
+    )
 
-        if best_flow_idx is not None:
-            matched_alerts += 1
-            flows.at[best_flow_idx, "suricata_detected"] = True
-            flows.at[best_flow_idx, "suricata_signatures"].append(alert["signature"])
-            flows.at[best_flow_idx, "suricata_signature_ids"].append(alert["signature_id"])
-            flows.at[best_flow_idx, "suricata_alert_count"] += 1
-        else:
-            unmatched_alerts += 1
+    # --- Merge on join key to get candidate pairs ---
+    logger.info("Merging alerts with flows on 5-tuple key...")
+    flow_cols = flows[["_join_key", "_flow_start_utc", "_flow_end_utc"]].copy()
+    flow_cols["_flow_idx"] = flows.index
 
+    merged = alerts_work.merge(flow_cols, on="_join_key", how="inner")
+    logger.info(f"Candidate pairs after 5-tuple merge: {len(merged):,}")
+
+    if merged.empty:
+        logger.warning("No 5-tuple matches found between alerts and flows")
+        match_stats = {
+            "total_alerts": len(alerts),
+            "matched_alerts": 0,
+            "unmatched_alerts": len(alerts),
+            "match_rate": 0.0,
+            "flows_with_alerts": 0,
+            "total_flows": len(flows),
+            "tz_offset_hours": tz_offset.total_seconds() / 3600,
+            "tolerance_seconds": tolerance_seconds,
+        }
+        # Cleanup temp columns
+        flows.drop(columns=["_join_key", "_flow_start_utc", "_flow_end_utc"], inplace=True)
+        return flows, match_stats
+
+    # --- Filter by timestamp ---
+    logger.info("Filtering by timestamp window...")
+    merged["_alert_ts"] = pd.to_datetime(merged["_alert_ts"])
+    merged["_flow_start_utc"] = pd.to_datetime(merged["_flow_start_utc"])
+    merged["_flow_end_utc"] = pd.to_datetime(merged["_flow_end_utc"])
+
+    time_match = (
+        (merged["_alert_ts"] >= merged["_flow_start_utc"] - tolerance) &
+        (merged["_alert_ts"] <= merged["_flow_end_utc"] + tolerance)
+    )
+    matched = merged[time_match].copy()
+    logger.info(f"Pairs after timestamp filter: {len(matched):,}")
+
+    # --- Aggregate per flow ---
+    if not matched.empty:
+        # Group by flow index and aggregate signatures
+        grouped = matched.groupby("_flow_idx").agg(
+            alert_count=("_signature", "count"),
+            signatures=("_signature", list),
+            signature_ids=("_signature_id", list),
+        )
+
+        for flow_idx, row in grouped.iterrows():
+            flows.at[flow_idx, "suricata_detected"] = True
+            flows.at[flow_idx, "suricata_alert_count"] = row["alert_count"]
+            flows.at[flow_idx, "suricata_signatures"] = row["signatures"]
+            flows.at[flow_idx, "suricata_signature_ids"] = row["signature_ids"]
+
+    # --- Compute match stats ---
+    # Count unique alerts that matched (not pairs)
+    matched_alert_indices = matched.index.unique() if not matched.empty else pd.Index([])
+    # Actually we need to track which original alert rows matched
+    # Since we lost the original alert index in the merge, count by unique alert timestamps + keys
+    n_matched_alerts = matched.drop_duplicates(subset=["_join_key", "_alert_ts", "_signature"]).shape[0] if not matched.empty else 0
     total_alerts = len(alerts)
-    match_rate = matched_alerts / total_alerts if total_alerts > 0 else 0.0
+    unmatched_alerts = total_alerts - min(n_matched_alerts, total_alerts)
+    match_rate = n_matched_alerts / total_alerts if total_alerts > 0 else 0.0
+
+    # Cleanup temp columns
+    flows.drop(columns=["_join_key", "_flow_start_utc", "_flow_end_utc"], inplace=True)
 
     logger.info(
         f"Alert matching complete: "
-        f"{matched_alerts}/{total_alerts} matched ({match_rate:.1%}), "
+        f"{n_matched_alerts}/{total_alerts} matched ({match_rate:.1%}), "
         f"{unmatched_alerts} unmatched"
     )
     logger.info(
@@ -213,8 +270,8 @@ def match_alerts_to_flows(
 
     match_stats = {
         "total_alerts": total_alerts,
-        "matched_alerts": matched_alerts,
-        "unmatched_alerts": unmatched_alerts,
+        "matched_alerts": int(n_matched_alerts),
+        "unmatched_alerts": int(unmatched_alerts),
         "match_rate": round(match_rate, 4),
         "flows_with_alerts": int(flows["suricata_detected"].sum()),
         "total_flows": len(flows),

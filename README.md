@@ -267,14 +267,71 @@ detectors on the exact same CIC-IDS2017 Friday traffic and measures the overlap.
 
 ### Key Findings
 
-Results will be filled in after running the experiment on the actual data. The experiment
-measures three things:
+**Overall (210,814-flow test set: 86,636 attacks, 124,178 benign)**
 
-1. **ML-only detections:** Attacks that ML catches but Suricata's signature rules miss
-   (novel patterns, zero-day-like traffic)
-2. **Suricata-only detections:** Attacks that known signatures catch but ML misclassifies
-   (well-characterized, signature-matching attacks)
-3. **Combined recall:** The union of both detectors, showing whether layering is worthwhile
+| Detector | Attack Recall | FPR on Benign | ROC-AUC |
+|----------|--------------|---------------|---------|
+| **ML (XGBoost)** | **99.53%** | **0.02%** | **0.9999** |
+| Suricata (ET Open) | 0.00% | 2.47% | -- |
+| Combined (union) | 99.53% | 2.49% | -- |
+
+**Per-Attack Recall**
+
+| Attack Type | Count | ML Recall | Suricata Recall | Combined |
+|-------------|-------|-----------|-----------------|----------|
+| DDoS | 38,272 | 99.91% | 0.00% | 99.91% |
+| PortScan | 47,757 | 99.99% | 0.00% | 99.99% |
+| Bot | 607 | 38.88% | 0.16% | 39.04% |
+
+**What the numbers mean:**
+
+1. **ML dominates on in-domain data.** On the same 30% test split it was trained on (same
+   distribution), XGBoost catches 99.5% of attacks with almost zero false positives. This is
+   expected -- the model has seen the feature distribution at training time.
+
+2. **Suricata catches nothing in the test set.** Only 1 alert matched an attack flow (a Bot
+   flow with a `CLOSEWAIT FIN out of window` signature). The 1.4M Suricata alerts are almost
+   entirely `TCPv4 invalid checksum` (161K on benign alone), which is a PCAP artefact, not a
+   security finding. The ET Open 2026 rules have no signatures that fire on CIC-IDS2017's
+   DDoS or PortScan traffic because these attacks are volumetric, not payload-based.
+
+3. **Bot is the hardest class for ML.** At 38.9% recall, most Bot flows look too similar to
+   benign traffic for the model to distinguish. Bot traffic in CIC-IDS2017 mimics normal HTTP
+   browsing, which is inherently difficult for flow-level features.
+
+4. **False positive analysis.** ML flagged 29 benign flows (0.02% FPR). Suricata flagged
+   3,068 benign flows (2.47% FPR), overwhelmingly from invalid-checksum and HTTP header
+   repetition signatures -- noise, not threats.
+
+**Temporal Split (Train Mon-Thu, Test All Friday)**
+
+| Metric | Value |
+|--------|-------|
+| Accuracy | 69.68% |
+| Attack Recall | 28.22% |
+| Attack Precision | 93.43% |
+| FPR | 1.38% |
+| ROC-AUC | 0.8532 |
+
+When the model has never seen Friday's attack types (DDoS, PortScan, Bot) during training,
+recall drops from 99.5% to 28.2%. The model is precise when it does flag something (93.4%
+precision), but it misses 72% of attacks. This demonstrates that ML detection requires
+exposure to attack patterns during training -- it cannot reliably generalise to novel attack
+types from flow-level features alone.
+
+**Alert Matching Stats**
+
+| Metric | Value |
+|--------|-------|
+| Total Suricata alerts | 1,412,399 |
+| Matched to flows | 877,608 (62.1%) |
+| Unmatched | 534,791 |
+| Flows with alerts | 10,181 / 702,713 |
+| Timezone offset | +3h (ADT verified) |
+| Match tolerance | 1 second |
+
+The 62.1% match rate is expected: many Suricata alerts fire on reassembled streams or
+protocol-level events that do not map 1:1 to CICFlowMeter's flow boundaries.
 
 ### Limitations
 

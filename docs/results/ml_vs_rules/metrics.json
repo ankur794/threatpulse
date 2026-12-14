@@ -1,0 +1,202 @@
+{
+  "overall": {
+    "test_set_size": 210814,
+    "n_attack_flows": 86636,
+    "n_benign_flows": 124178,
+    "ml": {
+      "attack_recall": 0.9953,
+      "attack_precision": 0.9997,
+      "fpr": 0.0002,
+      "accuracy": 0.9979,
+      "roc_auc": 0.9999
+    },
+    "suricata": {
+      "attack_recall": 0.0,
+      "fpr": 0.0247,
+      "total_alerts": 1412399,
+      "matched_alerts": 877608
+    },
+    "combined": {
+      "attack_recall": 0.9953,
+      "fpr": 0.0249
+    }
+  },
+  "per_attack_type": {
+    "BENIGN": {
+      "count": 124178,
+      "ml_detected": 29,
+      "suricata_detected": 3068,
+      "both": 1,
+      "ml_only": 28,
+      "suricata_only": 3067,
+      "neither": 121082,
+      "ml_recall": 0.0002,
+      "suricata_recall": 0.0247,
+      "combined_recall": 0.0249
+    },
+    "Bot": {
+      "count": 607,
+      "ml_detected": 236,
+      "suricata_detected": 1,
+      "both": 0,
+      "ml_only": 236,
+      "suricata_only": 1,
+      "neither": 370,
+      "ml_recall": 0.3888,
+      "suricata_recall": 0.0016,
+      "combined_recall": 0.3904
+    },
+    "DDoS": {
+      "count": 38272,
+      "ml_detected": 38239,
+      "suricata_detected": 0,
+      "both": 0,
+      "ml_only": 38239,
+      "suricata_only": 0,
+      "neither": 33,
+      "ml_recall": 0.9991,
+      "suricata_recall": 0.0,
+      "combined_recall": 0.9991
+    },
+    "PortScan": {
+      "count": 47757,
+      "ml_detected": 47753,
+      "suricata_detected": 0,
+      "both": 0,
+      "ml_only": 47753,
+      "suricata_only": 0,
+      "neither": 4,
+      "ml_recall": 0.9999,
+      "suricata_recall": 0.0,
+      "combined_recall": 0.9999
+    }
+  },
+  "false_positive_analysis": {
+    "n_benign": 124178,
+    "ml_fp": 29,
+    "suricata_fp": 3068,
+    "combined_fp": 3096,
+    "ml_fpr": 0.0002,
+    "suricata_fpr": 0.0247,
+    "combined_fpr": 0.0249,
+    "top_suricata_sigs_on_benign": [
+      {
+        "signature": "SURICATA TCPv4 invalid checksum",
+        "count": 161059
+      },
+      {
+        "signature": "SURICATA HTTP Response excessive header repetition",
+        "count": 676
+      },
+      {
+        "signature": "ET INFO GNU/Linux APT User-Agent Outbound likely related to package management",
+        "count": 43
+      },
+      {
+        "signature": "ET USER_AGENTS Microsoft Device Metadata Retrieval Client User-Agent",
+        "count": 22
+      },
+      {
+        "signature": "SURICATA STREAM excessive retransmissions",
+        "count": 13
+      },
+      {
+        "signature": "SURICATA STREAM CLOSEWAIT FIN out of window",
+        "count": 5
+      },
+      {
+        "signature": "SURICATA STREAM reassembly overlap with different data",
+        "count": 4
+      },
+      {
+        "signature": "ET INFO Windows OS Submitting USB Metadata to Microsoft",
+        "count": 4
+      },
+      {
+        "signature": "SURICATA Applayer Detect protocol only one direction",
+        "count": 4
+      },
+      {
+        "signature": "SURICATA SMB file overlap",
+        "count": 2
+      }
+    ],
+    "top_suricata_sigs_on_attacks": [
+      {
+        "signature": "SURICATA STREAM CLOSEWAIT FIN out of window",
+        "count": 1
+      }
+    ]
+  },
+  "match_stats": {
+    "total_alerts": 1412399,
+    "matched_alerts": 877608,
+    "unmatched_alerts": 534791,
+    "match_rate": 0.6214,
+    "flows_with_alerts": 10181,
+    "total_flows": 702713,
+    "tz_offset_hours": 3.0,
+    "tolerance_seconds": 1.0
+  },
+  "ml_metrics": {
+    "accuracy": 0.9979,
+    "macro_f1": 0.9979,
+    "roc_auc": 0.9999,
+    "fpr": 0.0002,
+    "benign_precision": 0.9967,
+    "benign_recall": 0.9998,
+    "attack_precision": 0.9997,
+    "attack_recall": 0.9953,
+    "attack_f1": 0.9975,
+    "confusion_matrix": [
+      [
+        124149,
+        29
+      ],
+      [
+        408,
+        86228
+      ]
+    ],
+    "train_size": 491899,
+    "test_size": 210814
+  },
+  "generated_at": "2026-12-14T01:50:34.900670+00:00",
+  "experiment": "ml_vs_rules_70_30_split",
+  "dataset": "CIC-IDS2017 Friday GeneratedLabelledFlows",
+  "n_friday_flows": 702713,
+  "example_files": {
+    "both": "/Users/ankurbajaj/Documents/my-new-project/threatpulse/docs/results/ml_vs_rules/examples_both.csv",
+    "ml_only": "/Users/ankurbajaj/Documents/my-new-project/threatpulse/docs/results/ml_vs_rules/examples_ml_only.csv",
+    "suricata_only": "/Users/ankurbajaj/Documents/my-new-project/threatpulse/docs/results/ml_vs_rules/examples_suricata_only.csv",
+    "neither": "/Users/ankurbajaj/Documents/my-new-project/threatpulse/docs/results/ml_vs_rules/examples_neither.csv"
+  },
+  "temporal_experiment": {
+    "description": "Train Mon-Thu, test all Friday",
+    "train_size": 2124964,
+    "test_size": 702713,
+    "metrics": {
+      "accuracy": 0.6968,
+      "macro_f1": 0.6132,
+      "roc_auc": 0.8532,
+      "fpr": 0.0138,
+      "benign_precision": 0.6632,
+      "benign_recall": 0.9862,
+      "attack_precision": 0.9343,
+      "attack_recall": 0.2822,
+      "attack_f1": 0.4334,
+      "confusion_matrix": [
+        [
+          408196,
+          5732
+        ],
+        [
+          207303,
+          81482
+        ]
+      ],
+      "train_size": 2124964,
+      "test_size": 702713
+    }
+  }
+}

@@ -1,0 +1,2 @@
+Src IP,Dst IP,Src Port,Dst Port,Protocol,Timestamp,Label,ml_detected,suricata_detected,overlap,suricata_signatures
+192.168.10.25,63.245.213.32,50227,443,TCP,2017-07-07 10:09:00,BENIGN,True,True,both,SURICATA TCPv4 invalid checksum
