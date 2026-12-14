@@ -58,6 +58,14 @@ def _auto_train_synthetic():
     registry.save(label_encoder, "label_encoder")
     registry.save(metrics, "evaluation_metrics", metadata={"data_source": "synthetic"})
 
+    # Save benign medians for SHAP explanations (use raw X_train, not scaled)
+    import numpy as np
+    benign_idx = label_encoder.transform(["Benign"])[0]
+    benign_mask = y_train == benign_idx
+    if benign_mask.sum() > 0:
+        benign_medians = dict(zip(feature_cols, np.median(X_train[benign_mask], axis=0)))
+        registry.save(benign_medians, "benign_medians")
+
     logger.info("Auto-trained models on synthetic demo data")
     return True
 

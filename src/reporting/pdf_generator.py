@@ -186,6 +186,65 @@ class ReportGenerator:
                 pdf.cell(col_widths[6], 6, ts, border=1, align="C")
                 pdf.ln()
 
+        # Incident Analysis (MITRE + SHAP explanations for top 5)
+        if not attacks_df.empty:
+            pdf.add_page()
+            pdf.section_title("Incident Analysis")
+            pdf.body_text(
+                "SHAP-based explanations and MITRE ATT&CK mappings for the "
+                "highest-risk incidents."
+            )
+            top5 = attacks_df.nlargest(5, "risk_score") if "risk_score" in attacks_df.columns else attacks_df.head(5)
+
+            try:
+                from src.detection.alert_explainer import AlertExplainer
+                from src.detection.mitre_mapping import get_mitre_mapping
+                from src.data_pipeline.feature_engineering import get_feature_columns
+
+                explainer = AlertExplainer()
+                feature_cols = get_feature_columns()
+
+                for idx, (_, row) in enumerate(top5.iterrows(), 1):
+                    predicted = str(row.get("predicted_label", "Unknown"))
+                    confidence = float(row.get("classification_confidence", 0.0))
+                    risk = float(row.get("risk_score", 0.0))
+
+                    pdf.set_font("Helvetica", "B", 11)
+                    pdf.set_text_color(30, 41, 59)
+                    pdf.cell(
+                        0, 8,
+                        f"Incident {idx}: {predicted} - Risk {risk:.1f} "
+                        f"({row.get('src_ip', '?')} -> {row.get('dst_ip', '?')})",
+                        new_x="LMARGIN", new_y="NEXT",
+                    )
+
+                    # MITRE mapping
+                    mitre = get_mitre_mapping(predicted)
+                    if mitre.get("technique_id"):
+                        pdf.metric_row(
+                            "MITRE ATT&CK:",
+                            f"{mitre['technique_id']} - {mitre['name']} ({mitre['tactic']})",
+                        )
+                    else:
+                        pdf.metric_row("MITRE ATT&CK:", mitre["name"])
+
+                    # SHAP explanation
+                    try:
+                        fv = {col: float(row.get(col, 0.0)) for col in feature_cols}
+                        explanation = explainer.explain_flow(fv, predicted, confidence)
+                        # Sanitize for fpdf2 (ASCII only)
+                        summary = explanation["summary"].replace("\u2014", "-").replace("\u2013", "-")
+                        pdf.body_text(summary)
+                    except Exception:
+                        pdf.body_text("SHAP explanation unavailable for this flow.")
+
+                    pdf.ln(2)
+            except Exception as e:
+                logger.warning(f"Could not generate incident analysis: {e}")
+                pdf.body_text(
+                    "Incident analysis unavailable - models may need retraining."
+                )
+
         # Recommendations
         pdf.add_page()
         pdf.section_title("Recommendations")

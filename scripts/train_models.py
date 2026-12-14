@@ -55,9 +55,10 @@ def train_synthetic():
         random_state=settings.model.random_state,
         stratify=y_encoded,
     )
+    X_train_raw = X_train.copy()
     X_train_scaled, X_test_scaled, scaler = scale_features(X_train, X_test)
 
-    return X_train_scaled, X_test_scaled, y_train, y_test, scaler, label_encoder, label_names, feature_cols
+    return X_train_scaled, X_test_scaled, y_train, y_test, scaler, label_encoder, label_names, feature_cols, X_train_raw
 
 
 def train_unsw():
@@ -79,9 +80,10 @@ def train_unsw():
     label_names = list(label_encoder.classes_)
 
     # Fit scaler on training data only
+    X_train_raw = X_train.copy()
     X_train_scaled, X_test_scaled, scaler = scale_features(X_train, X_test)
 
-    return X_train_scaled, X_test_scaled, y_train_encoded, y_test_encoded, scaler, label_encoder, label_names, feature_names
+    return X_train_scaled, X_test_scaled, y_train_encoded, y_test_encoded, scaler, label_encoder, label_names, feature_names, X_train_raw
 
 
 def main():
@@ -91,9 +93,9 @@ def main():
     args = parser.parse_args()
 
     if args.data == "unsw":
-        X_train, X_test, y_train, y_test, scaler, label_encoder, label_names, feature_cols = train_unsw()
+        X_train, X_test, y_train, y_test, scaler, label_encoder, label_names, feature_cols, X_train_raw = train_unsw()
     else:
-        X_train, X_test, y_train, y_test, scaler, label_encoder, label_names, feature_cols = train_synthetic()
+        X_train, X_test, y_train, y_test, scaler, label_encoder, label_names, feature_cols, X_train_raw = train_synthetic()
 
     registry = ModelRegistry()
 
@@ -147,6 +149,16 @@ def main():
 
     registry.save(scaler, "scaler")
     registry.save(label_encoder, "label_encoder")
+
+    # Save benign medians for SHAP explanations
+    benign_class = "Normal" if args.data == "unsw" else "Benign"
+    benign_idx = label_encoder.transform([benign_class])[0]
+    benign_mask = y_train == benign_idx
+    if benign_mask.sum() > 0:
+        benign_medians = dict(zip(feature_cols, np.median(X_train_raw[benign_mask], axis=0)))
+        registry.save(benign_medians, "benign_medians")
+        logger.info(f"Saved benign medians from {benign_mask.sum()} {benign_class} training samples")
+
     registry.save(metrics, "evaluation_metrics", metadata={
         "label_names": label_names,
         "data_source": args.data,

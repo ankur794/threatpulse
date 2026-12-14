@@ -2,11 +2,15 @@
 
 import streamlit as st
 import pandas as pd
+import plotly.graph_objects as go
+from loguru import logger
 
 from dashboard.components.tables import detection_table
 from dashboard.components.charts import risk_score_histogram
 from dashboard.components.filters import apply_all_filters
 from dashboard.styles.theme import SEVERITY_COLORS, severity_badge_html
+from src.data_pipeline.feature_engineering import get_feature_columns
+from src.detection.mitre_mapping import get_mitre_mapping
 
 
 def render(results: pd.DataFrame):
@@ -92,5 +96,97 @@ def render(results: pd.DataFrame):
                 </div>
             </div>
             """, unsafe_allow_html=True)
+
+            # --- "Why was this flagged?" SHAP explanation panel ---
+            predicted_label = row.get("predicted_label", "Benign")
+            if predicted_label != "Benign":
+                with st.expander("Why was this flagged?", expanded=False):
+                    try:
+                        explainer = _get_explainer()
+                        feature_cols = get_feature_columns()
+                        feature_values = {col: float(row.get(col, 0.0)) for col in feature_cols}
+                        confidence = float(row.get("classification_confidence", 0.0))
+
+                        result = explainer.explain_flow(feature_values, predicted_label, confidence)
+
+                        # Plain-English summary
+                        st.markdown(f"""
+                        <div style="background:rgba(59,130,246,0.06);border:1px solid rgba(59,130,246,0.2);border-radius:8px;padding:12px 16px;margin-bottom:12px;font-size:0.85rem;color:#94a3b8;line-height:1.6;">
+                            {result['summary']}
+                        </div>
+                        """, unsafe_allow_html=True)
+
+                        # SHAP bar chart (top 3 features)
+                        top = result["top_features"]
+                        fig = go.Figure(go.Bar(
+                            x=[f["shap_value"] for f in top],
+                            y=[f["readable_name"] for f in top],
+                            orientation="h",
+                            marker_color=["#ef4444" if f["shap_value"] > 0 else "#3b82f6" for f in top],
+                        ))
+                        fig.update_layout(
+                            title="Top Feature Contributions (SHAP)",
+                            xaxis_title="SHAP Value",
+                            yaxis_title="",
+                            height=200,
+                            margin=dict(l=0, r=20, t=35, b=30),
+                            plot_bgcolor="rgba(0,0,0,0)",
+                            paper_bgcolor="rgba(0,0,0,0)",
+                            font=dict(color="#94a3b8", size=11),
+                        )
+                        st.plotly_chart(fig, use_container_width=True, key=f"shap_{selected_id}")
+
+                        # MITRE ATT&CK mapping
+                        mitre = get_mitre_mapping(predicted_label)
+                        if mitre.get("technique_id"):
+                            st.markdown(f"""
+                            <div style="display:flex;align-items:center;gap:8px;margin:8px 0;">
+                                <span style="color:#64748b;font-size:0.8rem;font-weight:600;">MITRE ATT&CK:</span>
+                                <a href="{mitre['url']}" target="_blank" style="color:#06b6d4;font-size:0.85rem;text-decoration:none;">
+                                    {mitre['technique_id']} - {mitre['name']}
+                                </a>
+                                <span style="background:rgba(100,116,139,0.15);border-radius:4px;padding:2px 8px;color:#94a3b8;font-size:0.7rem;">{mitre['tactic']}</span>
+                            </div>
+                            """, unsafe_allow_html=True)
+                        else:
+                            st.markdown(f"""
+                            <div style="color:#64748b;font-size:0.8rem;margin:8px 0;">
+                                MITRE ATT&CK: {mitre['name']}
+                            </div>
+                            """, unsafe_allow_html=True)
+
+                        # Risk breakdown table
+                        anomaly = float(row.get("anomaly_score", 0.0))
+                        class_conf = confidence
+                        intel = float(row.get("intel_score", 0.0))
+                        risk = float(row.get("risk_score", 0.0))
+                        freq = max(0.0, min(1.0, (risk / 100 - 0.30 * anomaly - 0.25 * class_conf - 0.25 * intel) / 0.20))
+
+                        st.markdown("""
+                        <div style="color:#64748b;font-size:0.65rem;text-transform:uppercase;letter-spacing:0.1em;font-weight:600;margin:12px 0 6px 0;">Risk Score Breakdown</div>
+                        """, unsafe_allow_html=True)
+                        breakdown = pd.DataFrame({
+                            "Signal": ["Anomaly", "Classification", "Threat Intel", "Frequency"],
+                            "Weight": ["30%", "25%", "25%", "20%"],
+                            "Raw Value": [f"{anomaly:.3f}", f"{class_conf:.3f}", f"{intel:.3f}", f"{freq:.3f}"],
+                            "Contribution": [
+                                f"{0.30 * anomaly * 100:.1f}",
+                                f"{0.25 * class_conf * 100:.1f}",
+                                f"{0.25 * intel * 100:.1f}",
+                                f"{0.20 * freq * 100:.1f}",
+                            ],
+                        })
+                        st.dataframe(breakdown, hide_index=True, use_container_width=True)
+
+                    except Exception as e:
+                        logger.warning(f"Could not generate explanation: {e}")
+                        st.caption("Explanation unavailable - models may need retraining.")
     else:
         st.info("No detection results available.")
+
+
+@st.cache_resource(show_spinner=False)
+def _get_explainer():
+    """Lazy-load and cache the AlertExplainer singleton."""
+    from src.detection.alert_explainer import AlertExplainer
+    return AlertExplainer()

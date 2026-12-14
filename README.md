@@ -604,6 +604,43 @@ PDF report generation (Executive Summary, Full Incident, Top Threats), report pr
 Side-by-side comparison of ML (XGBoost) vs Suricata signature detection on CIC-IDS2017 traffic.
 KPI cards, per-attack detection tables, overlap breakdown, false positive analysis. Loads from pre-computed results.
 
+### Analyst-Ready Alerts (SHAP + MITRE ATT&CK)
+
+Every flagged flow includes a **"Why was this flagged?"** panel with:
+
+- **SHAP explanation** - plain-English summary of the top 3 features driving the classification, with a horizontal bar chart showing each feature's SHAP contribution
+- **MITRE ATT&CK mapping** - clickable link to the relevant technique (e.g. T1498 Network Denial of Service) with tactic label
+- **Risk breakdown table** - shows how the composite risk score was computed (anomaly 30%, classification 25%, threat intel 25%, frequency 20%)
+
+**Example alert explanation:**
+
+> This flow was classified as DDoS (confidence 98%). Key factors: Flow byte rate (4.521e+06 B/s) is much higher than normal (1247); Forward packets (847 packets) is much higher than normal (12.5); SYN flags (423 count) is much higher than normal (2).
+>
+> MITRE ATT&CK: T1498 - Network Denial of Service (Impact)
+
+The same MITRE mapping and SHAP explanations appear in the **Full Incident Report** PDF for the top 5 highest-risk incidents.
+
+<details>
+<summary>MITRE ATT&CK Mapping Table</summary>
+
+| Attack Class | Technique ID | Technique Name | Tactic |
+|---|---|---|---|
+| DDoS | T1498 | Network Denial of Service | Impact |
+| DoS | T1498 | Network Denial of Service | Impact |
+| Reconnaissance | T1046 | Network Service Discovery | Discovery |
+| PortScan | T1046 | Network Service Discovery | Discovery |
+| Exploits | T1190 | Exploit Public-Facing Application | Initial Access |
+| WebAttack | T1190 | Exploit Public-Facing Application | Initial Access |
+| BruteForce | T1110 | Brute Force | Credential Access |
+| Botnet | T1071 | Application Layer Protocol | Command and Control |
+| Generic | - | No direct mapping | - |
+| Fuzzers | - | No direct mapping | - |
+| Other | - | No direct mapping | - |
+
+</details>
+
+> **Limitation:** SHAP explains the model's reasoning, not ground truth. The MITRE mappings are at category level (one technique per class) and may not capture sub-technique nuances.
+
 ---
 
 ## Tech Stack

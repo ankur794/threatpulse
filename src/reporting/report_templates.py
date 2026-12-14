@@ -42,6 +42,13 @@ def attack_description(attack_type: str) -> str:
         "BruteForce": "Credential attack -repeated authentication attempts to guess valid credentials.",
         "Botnet": "Command & control communication -infected host communicating with botnet infrastructure.",
         "WebAttack": "Web application attack -exploitation attempts including SQL injection, XSS, or path traversal.",
+        "DoS": "Denial of Service attack - traffic aimed at disrupting service availability.",
+        "Exploits": "Exploitation of known vulnerabilities in network services or applications.",
+        "Fuzzers": "Fuzz testing traffic - random or malformed data sent to discover input-handling flaws.",
+        "Generic": "Generic signature-based detection - matches broad UNSW-NB15 attack signatures.",
+        "Reconnaissance": "Network reconnaissance - scanning and probing to map target infrastructure.",
+        "Other": "Miscellaneous attack traffic that does not fall into a specific category.",
+        "Normal": "Normal traffic - no malicious activity detected.",
     }
     return descriptions.get(attack_type, "Unknown attack type.")
 
@@ -53,6 +60,13 @@ def recommendation_for_attack(attack_type: str) -> str:
         "BruteForce": "Enforce account lockout policies. Implement MFA. Monitor failed login attempts.",
         "Botnet": "Isolate affected hosts. Scan for malware. Block C2 communication channels. Reset credentials.",
         "WebAttack": "Update WAF rules. Patch web application vulnerabilities. Review input validation and output encoding.",
+        "DoS": "Implement rate limiting. Deploy traffic scrubbing. Consider upstream filtering and auto-scaling.",
+        "Exploits": "Patch vulnerable services. Review network segmentation. Deploy IPS signatures for known CVEs.",
+        "Fuzzers": "Harden input validation. Enable WAF fuzzing-pattern rules. Monitor for follow-up exploitation.",
+        "Generic": "Review IDS/IPS signatures. Investigate triggering traffic. Update detection rules.",
+        "Reconnaissance": "Restrict ICMP and unused ports. Deploy honeypots. Monitor for follow-up exploitation after scans.",
+        "Other": "Investigate the flagged traffic. Correlate with threat intelligence. Update detection rules as needed.",
+        "Normal": "No action required - traffic classified as benign.",
     }
     return recommendations.get(attack_type, "Review security policies and monitor for further activity.")
 
