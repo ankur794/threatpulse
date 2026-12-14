@@ -232,6 +232,86 @@ make dashboard      # view results on Analytics page
 
 ---
 
+## ML vs Rules: Suricata Comparison
+
+Most production networks already run signature-based IDS like Suricata. The practical question
+is: **does ML catch anything the rules miss, and vice versa?** This experiment runs both
+detectors on the exact same CIC-IDS2017 Friday traffic and measures the overlap.
+
+### Setup
+
+- **Dataset:** CIC-IDS2017 Friday GeneratedLabelledFlows (5-tuple + timestamps)
+- **PCAP:** Friday-WorkingHours.pcap processed by Suricata in offline mode
+- **Rules:** ET Open ruleset via `suricata-update`
+- **ML:** Binary XGBoost (BENIGN=0, attack=1) using our 23-feature pipeline
+- **Matching:** Suricata alerts matched to flows by 5-tuple (IPs, ports, protocol) + timestamp
+  within flow window. CIC timestamps are ADT (UTC-3); offset verified empirically.
+- **Split:** Stratified 70/30 train/test (seed=42). Both detectors evaluated on the same 30% test set.
+
+### Results
+
+> Results are populated from `docs/results/ml_vs_rules/metrics.json` after running the experiment.
+> Run `make ml-vs-rules` to generate actual numbers.
+
+#### Detection by Attack Type
+
+![Detection by Attack Type](docs/results/ml_vs_rules/detection_by_attack.png)
+
+#### Detection Overlap
+
+![Overlap](docs/results/ml_vs_rules/overlap.png)
+
+#### False Positive Rates
+
+![False Positives](docs/results/ml_vs_rules/false_positives.png)
+
+### Key Findings
+
+Results will be filled in after running the experiment on the actual data. The experiment
+measures three things:
+
+1. **ML-only detections:** Attacks that ML catches but Suricata's signature rules miss
+   (novel patterns, zero-day-like traffic)
+2. **Suricata-only detections:** Attacks that known signatures catch but ML misclassifies
+   (well-characterized, signature-matching attacks)
+3. **Combined recall:** The union of both detectors, showing whether layering is worthwhile
+
+### Limitations
+
+- **ET Open 2026 rules on 2017 traffic.** Modern rules analyzing old traffic may inflate
+  Suricata's performance because additional signatures for now-known attacks were added
+  after the dataset was created.
+- **Offline PCAP replay.** Suricata sees the full PCAP, not individual flows. Some alerts
+  may be generated from reassembled streams that span multiple flows, making 5-tuple matching
+  imperfect.
+- **Timestamp matching tolerance.** A 1-second tolerance window may miss alerts at flow
+  boundaries, especially for long-lived connections.
+- **CIC-IDS2017 labelling accuracy.** The GeneratedLabelledFlows labels are from CICFlowMeter;
+  some flows may be mislabelled (known issue in the literature).
+- **Single day of traffic.** Only Friday traffic is used, which includes DDoS, PortScan, and
+  Bot attacks but not the full week's attack types.
+- **No tuning.** ML uses a fixed 0.5 threshold and Suricata uses default ET Open rules
+  with no custom tuning. Both could likely be improved with deployment-specific tuning.
+
+### How to Run
+
+```bash
+# 1. Place data files
+#    data/raw/cic_pcap/Friday-WorkingHours.pcap
+#    data/raw/cic_pcap/GeneratedLabelledFlows/  (unzipped CSVs)
+
+# 2. Run Suricata on PCAP
+bash scripts/run_suricata.sh
+
+# 3. Run the comparison experiment
+make ml-vs-rules
+
+# 4. View results
+make dashboard   # see ML vs Rules page
+```
+
+---
+
 ## Architecture
 
 ```
@@ -366,7 +446,7 @@ RISK_WEIGHT_FREQUENCY=0.20
 
 ## Dashboard
 
-The dashboard provides 5 interactive pages with a dark cybersecurity theme:
+The dashboard provides 6 interactive pages with a dark cybersecurity theme:
 
 ### Overview
 KPI cards with glow effects, threat timeline, severity donut chart, attack distribution, top threat source IPs
@@ -383,6 +463,10 @@ If UNSW-NB15 evaluation results are available, they are displayed in a separate 
 
 ### Reports
 PDF report generation (Executive Summary, Full Incident, Top Threats), report preview with filtered metrics
+
+### ML vs Rules
+Side-by-side comparison of ML (XGBoost) vs Suricata signature detection on CIC-IDS2017 traffic.
+KPI cards, per-attack detection tables, overlap breakdown, false positive analysis. Loads from pre-computed results.
 
 ---
 
@@ -410,10 +494,12 @@ threatpulse/
 │   ├── sample/                # Pre-generated synthetic demo data
 │   ├── raw/unsw_nb15/         # UNSW-NB15 CSVs (not committed)
 │   ├── raw/cic_ids2017/       # CIC-IDS2017 CSVs (not committed)
+│   ├── raw/cic_pcap/          # Friday PCAP + GeneratedLabelledFlows (not committed)
 │   ├── processed/             # Detection results (auto-generated)
 │   └── cache/                 # SQLite intel cache
 ├── docs/results/              # Saved UNSW-NB15 metrics + plots
-│   └── cross_dataset/         # Cross-dataset experiment results
+│   ├── cross_dataset/         # Cross-dataset experiment results
+│   └── ml_vs_rules/           # ML vs Suricata comparison results
 ├── models/                    # ML model wrappers & registry
 │   ├── anomaly_detector.py    # Isolation Forest wrapper
 │   ├── threat_classifier.py   # XGBoost + SHAP integration
@@ -424,12 +510,19 @@ threatpulse/
 │   │   ├── unsw_loader.py     # UNSW-NB15 dataset loader
 │   │   ├── cic_loader.py      # CIC-IDS2017 dataset loader
 │   │   └── feature_alignment.py # Cross-dataset feature mapping
+│   ├── evaluation/            # ML vs Rules comparison experiment
+│   │   ├── eve_parser.py      # Suricata eve.json parser
+│   │   ├── cic_labelled_loader.py # GeneratedLabelledFlows loader
+│   │   ├── alert_matcher.py   # 5-tuple + timestamp alert matching
+│   │   ├── ml_binary_pipeline.py # Binary XGBoost on CIC features
+│   │   ├── comparison.py      # Overlap & metrics computation
+│   │   └── charts.py          # Matplotlib chart generation
 │   ├── threat_intel/          # OTX client, SQLite cache, correlator
 │   ├── detection/             # Detection orchestrator, alert manager
 │   └── reporting/             # PDF report generator + templates
 ├── dashboard/                 # Streamlit app
 │   ├── app.py                 # Entry point with branded sidebar
-│   ├── views/                 # 5 dashboard pages
+│   ├── views/                 # 6 dashboard pages
 │   ├── components/            # KPI cards, charts, tables, filters
 │   └── styles/                # Dark cyber theme + custom CSS
 ├── scripts/                   # CLI tools (generate, train, detect, evaluate)

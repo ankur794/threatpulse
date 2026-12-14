@@ -1,4 +1,4 @@
-.PHONY: install generate train train-unsw detect evaluate-unsw crossdataset dashboard test clean
+.PHONY: install generate train train-unsw detect evaluate-unsw crossdataset ml-vs-rules dashboard test clean
 
 install:
 	pip install -e ".[dev]"
@@ -23,6 +23,9 @@ evaluate-unsw:
 
 crossdataset:
 	python scripts/run_cross_dataset.py
+
+ml-vs-rules:
+	python scripts/run_ml_vs_rules.py
 
 dashboard:
 	streamlit run dashboard/app.py --server.port 8501

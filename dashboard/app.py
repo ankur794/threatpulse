@@ -139,6 +139,7 @@ NAV_ICONS = {
     "Threat Intel": "&#127760;",
     "Analytics": "&#128202;",
     "Reports": "&#128196;",
+    "ML vs Rules": "&#9878;",
 }
 
 
@@ -263,6 +264,9 @@ def main():
         render(results)
     elif page == "Reports":
         from dashboard.views.p05_reports import render
+        render(results)
+    elif page == "ML vs Rules":
+        from dashboard.views.p06_ml_vs_rules import render
         render(results)
 
 
