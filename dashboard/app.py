@@ -126,14 +126,15 @@ SIDEBAR_HEADER = """
     <div style="font-size:0.7rem;color:#64748b;text-transform:uppercase;letter-spacing:0.15em;margin-top:4px;">
         Threat Detection Platform
     </div>
-    <div style="margin-top:12px;padding:6px 12px;background:rgba(16,185,129,0.1);border:1px solid rgba(16,185,129,0.2);border-radius:6px;display:inline-block;">
-        <span style="display:inline-block;width:6px;height:6px;background:#10b981;border-radius:50%;margin-right:6px;box-shadow:0 0 8px #10b981;"></span>
-        <span style="color:#10b981;font-size:0.7rem;font-weight:600;letter-spacing:0.05em;">SYSTEM ACTIVE</span>
+    <div style="margin-top:12px;padding:6px 12px;background:rgba(100,116,139,0.1);border:1px solid rgba(100,116,139,0.2);border-radius:6px;display:inline-block;">
+        <span style="display:inline-block;width:6px;height:6px;background:#64748b;border-radius:50%;margin-right:6px;"></span>
+        <span style="color:#64748b;font-size:0.7rem;font-weight:600;letter-spacing:0.05em;">PORTFOLIO DEMO</span>
     </div>
 </div>
 """
 
 NAV_ICONS = {
+    "Findings": "&#128269;",
     "Overview": "&#9632;",
     "Detections": "&#9888;",
     "Threat Intel": "&#127760;",
@@ -247,7 +248,11 @@ def main():
     if page in SYNTHETIC_PAGES:
         _demo_banner()
 
-    if page == "Overview":
+    if page == "Findings":
+        _real_data_badge("UNSW-NB15 + CIC-IDS2017")
+        from dashboard.views.p00_findings import render
+        render(results)
+    elif page == "Overview":
         from dashboard.views.p01_overview import render
         render(results)
     elif page == "Detections":

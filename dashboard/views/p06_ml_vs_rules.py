@@ -106,8 +106,9 @@ def _chart_overlap(per_attack: dict) -> go.Figure:
     fig.update_layout(
         barmode="stack",
         yaxis=dict(range=[0, 115], title="Percentage of Flows (%)"),
-        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="center", x=0.5),
+        legend=dict(orientation="h", yanchor="bottom", y=-0.15, xanchor="center", x=0.5),
         height=400,
+        margin=dict(b=80),
     )
     return fig
 

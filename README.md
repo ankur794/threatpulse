@@ -2,13 +2,22 @@
 
 # ThreatPulse
 
-### AI-Powered Network Threat Detection & Intelligence Platform
+### Network threat detection with ML, tested honestly against real data, other datasets, and Suricata
 
 [![Python](https://img.shields.io/badge/Python-3.10+-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://python.org)
 [![Streamlit](https://img.shields.io/badge/Streamlit-1.28+-FF4B4B?style=for-the-badge&logo=streamlit&logoColor=white)](https://streamlit.io)
 [![XGBoost](https://img.shields.io/badge/XGBoost-ML-blue?style=for-the-badge)](https://xgboost.readthedocs.io)
 [![scikit-learn](https://img.shields.io/badge/scikit--learn-F7931E?style=for-the-badge&logo=scikit-learn&logoColor=white)](https://scikit-learn.org)
 [![License](https://img.shields.io/badge/License-MIT-green?style=for-the-badge)](LICENSE)
+[![Tests](https://github.com/ankur794/threatpulse/actions/workflows/tests.yml/badge.svg)](https://github.com/ankur794/threatpulse/actions/workflows/tests.yml)
+
+### Key Findings
+
+- **UNSW-NB15:** [70.8% accuracy, macro F1 0.61](#results-unsw-nb15) on 82K test flows (7-class XGBoost)
+- **Cross-dataset:** [89-99% in-domain drops to 36-45%](#cross-dataset-generalisation-unsw-nb15-vs-cic-ids2017) on another dataset (ROC-AUC < 0.5)
+- **ML vs Suricata:** default ET rules caught [~0% of DDoS/PortScan](#ml-vs-rules-suricata-comparison), ML caught 99.5% (random split), but only 28% unseen attacks (temporal split)
+
+![ML vs Rules](docs/screenshots/ml_vs_rules.png)
 
 **An end-to-end prototype cybersecurity platform that detects network anomalies using two-stage ML,
 correlates findings with real threat intelligence (AlienVault OTX), computes composite risk scores,
@@ -25,9 +34,11 @@ and presents actionable insights via a professional dashboard with PDF incident 
 - **Two-Stage ML Detection** - Isolation Forest catches novel anomalies, XGBoost classifies attack types
 - **Real Threat Intelligence** - AlienVault OTX integration with SQLite caching and graceful degradation
 - **Composite Risk Scoring** - 4-signal weighted score (anomaly + classification + intel + frequency) mapped to SOC severity levels
-- **Professional Dashboard** - Dark-themed Streamlit app with 5 interactive pages, Plotly visualizations, and real-time filters
+- **Professional Dashboard** - Dark-themed Streamlit app with 7 interactive pages and Plotly visualizations
 - **PDF Incident Reports** - Executive summaries, full incident reports, and top threats reports for stakeholders
 - **Honest Evaluation** - Trained and tested on [UNSW-NB15](https://research.unsw.edu.au/projects/unsw-nb15-dataset) with real metrics reported below
+- **Cross-Dataset Generalisation** - Tests whether models trained on one dataset transfer to another (spoiler: they don't)
+- **ML vs Suricata Comparison** - Side-by-side evaluation of ML detection vs signature-based IDS on the same traffic
 - **Demo Mode** - Works out of the box with synthetic data for UI exploration (no downloads needed)
 
 ---
@@ -132,7 +143,8 @@ cross-domain performance to collapse.
 |:-----:|:-----:|
 | ![Binary](docs/results/cross_dataset/binary_comparison.png) | ![Multi-class](docs/results/cross_dataset/multiclass_comparison.png) |
 
-### Shared Feature Mapping (11 features)
+<details>
+<summary><b>Shared Feature Mapping (11 features)</b></summary>
 
 | Canonical Name | UNSW-NB15 Column | CIC-IDS2017 Column | Conversion |
 |---------------|------------------|---------------------|------------|
@@ -154,7 +166,10 @@ Approximating would confound the measurement. Jitter (UNSW `sjit`/`djit`) and IA
 deviation (CIC `Fwd IAT Std`/`Bwd IAT Std`) are closely related but not identical; we treat them
 as equivalent, which is a known approximation.
 
-### Label Mapping
+</details>
+
+<details>
+<summary><b>Label Mapping</b></summary>
 
 **Binary:** Normal/BENIGN -> 0, all attacks -> 1
 
@@ -169,7 +184,10 @@ as equivalent, which is a known approximation.
 Dropped from UNSW: Generic, Exploits, Fuzzers, Other. Dropped from CIC: FTP-Patator, SSH-Patator,
 Bot, Web Attack variants, Infiltration, Heartbleed.
 
-### Which Attack Types Transfer Better or Worse
+</details>
+
+<details>
+<summary><b>Which Attack Types Transfer Better or Worse</b></summary>
 
 Multi-class per-class F1 on the cross-domain experiments:
 
@@ -189,7 +207,10 @@ The CIC->UNSW reverse experiment is even worse: the model classifies 100% of UNS
 Normal (F1=0 for DoS and Reconnaissance), showing complete failure to recognise UNSW attack
 traffic.
 
-### Why Performance Drops (Expected)
+</details>
+
+<details>
+<summary><b>Why Performance Drops (Expected)</b></summary>
 
 Cross-dataset performance is expected to drop significantly. Here is why:
 
@@ -209,6 +230,8 @@ Cross-dataset performance is expected to drop significantly. Here is why:
 - **Only 11 of 40+ features are shared.** The reduced feature set limits the model's
   discriminative power compared to in-domain evaluation with full features.
 
+</details>
+
 ### What This Means for Real Deployment
 
 Network intrusion detection models are **not plug-and-play.** A model trained in one environment
@@ -216,12 +239,15 @@ will likely underperform when deployed in another without retraining or domain a
 well-known challenge in network security ML, and demonstrating it honestly is more valuable than
 inflated cross-dataset numbers.
 
-### What Could Improve It
+<details>
+<summary><b>What Could Improve It</b></summary>
 
 - **Domain adaptation** (e.g., CORAL, adversarial alignment) to reduce distribution shift
 - **Transfer learning** with fine-tuning on a small labelled sample from the target environment
 - **Feature engineering** focused on protocol-level invariants rather than tool-specific measurements
 - **Ensemble methods** combining models trained on multiple datasets
+
+</details>
 
 To run the experiment:
 
@@ -298,6 +324,10 @@ separately as noise and excluded from recall and FPR.
 1. **ML dominates on in-domain data.** On the same 30% test split it was trained on (same
    distribution), XGBoost catches 99.5% of attacks with almost zero false positives. This is
    expected -- the model has seen the feature distribution at training time.
+   Random train/test splits on CIC-IDS2017 are known to be optimistic because
+   similar flows from the same sessions appear in both train and test; the
+   temporal split (28.2% recall) is the more realistic estimate of performance
+   on new attacks.
 
 2. **Default ET Open rules do not detect these attacks.** In the test set, only 2 of
    47,757 PortScan flows matched ET alerts (`ET SCAN Behavioral Unusual Port 1433/1434`;
@@ -339,7 +369,8 @@ precision), but it misses 72% of attacks. This demonstrates that ML detection re
 exposure to attack patterns during training -- it cannot reliably generalise to novel attack
 types from flow-level features alone.
 
-**Alert Matching Stats**
+<details>
+<summary><b>Alert Matching Stats</b></summary>
 
 | Metric | Value |
 |--------|-------|
@@ -362,6 +393,8 @@ shows alerts map to flows. Per-label checks show they map to the *right* ones:
   alerts), confirming Suricata processed the attack traffic. PortScan coverage is low
   (0.09%) because SYN scans are brief and rarely trigger decoder events. Bot is 7.98%
   (156/1,956).
+
+</details>
 
 ### Limitations
 
@@ -390,7 +423,8 @@ shows alerts map to flows. Per-label checks show they map to the *right* ones:
   processing but does not suppress decoder-event alert rules. The 1.39M invalid-checksum
   alerts are PCAP artefacts excluded from detection metrics.
 
-### How to Run
+<details>
+<summary><b>How to Run</b></summary>
 
 ```bash
 # 1. Place data files
@@ -406,6 +440,8 @@ make ml-vs-rules
 # 4. View results
 make dashboard   # see ML vs Rules page
 ```
+
+</details>
 
 ---
 
@@ -435,7 +471,7 @@ make dashboard   # see ML vs Rules page
                                                    |
                                                    v
                                           Alert Manager --> Dashboard
-                                          Deduplication     5 Pages
+                                          Deduplication     7 Pages
                                           Severity Map      PDF Reports
 ```
 
@@ -543,7 +579,10 @@ RISK_WEIGHT_FREQUENCY=0.20
 
 ## Dashboard
 
-The dashboard provides 6 interactive pages with a dark cybersecurity theme:
+The dashboard provides 7 interactive pages with a dark cybersecurity theme:
+
+### Findings (Landing Page)
+Key results from all three experiments at a glance: UNSW-NB15 KPIs, cross-dataset grouped bar chart, ML vs Suricata recall comparison
 
 ### Overview
 KPI cards with glow effects, threat timeline, severity donut chart, attack distribution, top threat source IPs
@@ -619,7 +658,7 @@ threatpulse/
 │   └── reporting/             # PDF report generator + templates
 ├── dashboard/                 # Streamlit app
 │   ├── app.py                 # Entry point with branded sidebar
-│   ├── views/                 # 6 dashboard pages
+│   ├── views/                 # 7 dashboard pages
 │   ├── components/            # KPI cards, charts, tables, filters
 │   └── styles/                # Dark cyber theme + custom CSS
 ├── scripts/                   # CLI tools (generate, train, detect, evaluate)

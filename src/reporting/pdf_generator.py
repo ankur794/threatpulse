@@ -132,7 +132,7 @@ class ReportGenerator:
                 pdf.cell(0, 7, f"{i}. {attack_type}", new_x="LMARGIN", new_y="NEXT")
                 pdf.body_text(recommendation_for_attack(attack_type))
 
-        return pdf.output()
+        return bytes(pdf.output())
 
     def full_incident_report(self, results: pd.DataFrame) -> bytes:
         """Generate detailed incident report."""
@@ -195,7 +195,7 @@ class ReportGenerator:
                 pdf.cell(0, 7, f"{i}. {atype}", new_x="LMARGIN", new_y="NEXT")
                 pdf.body_text(recommendation_for_attack(atype))
 
-        return pdf.output()
+        return bytes(pdf.output())
 
     def top_threats_report(self, results: pd.DataFrame) -> bytes:
         """Generate top threats summary report."""
@@ -211,12 +211,12 @@ class ReportGenerator:
 
         if "predicted_label" not in results.columns:
             pdf.body_text("No detection data available.")
-            return pdf.output()
+            return bytes(pdf.output())
 
         attacks = results[results["predicted_label"] != "Benign"]
         if attacks.empty:
             pdf.body_text("No threats detected in the analyzed data.")
-            return pdf.output()
+            return bytes(pdf.output())
 
         # Top IPs
         pdf.section_title("Top Threat Sources")
@@ -231,4 +231,4 @@ class ReportGenerator:
             pdf.cell(0, 7, f"{ip} - {row['count']} attacks (avg risk: {row['avg_risk']:.1f})", new_x="LMARGIN", new_y="NEXT")
             pdf.body_text(f"Attack types: {row['types']}")
 
-        return pdf.output()
+        return bytes(pdf.output())
