@@ -23,7 +23,7 @@
 correlates findings with real threat intelligence (AlienVault OTX), computes composite risk scores,
 and presents actionable insights via a professional dashboard with PDF incident reports.**
 
-[![Live Demo](https://img.shields.io/badge/Live_Demo-Streamlit-FF4B4B?style=for-the-badge&logo=streamlit&logoColor=white)](https://threatpulse-mzcrf23h8uy2n34cqpvxs4.streamlit.app) | [Quick Start](#-quick-start) | [Results](#-results-unsw-nb15) | [Architecture](#-architecture)
+[![Live Demo](https://img.shields.io/badge/Live_Demo-Streamlit-FF4B4B?style=for-the-badge&logo=streamlit&logoColor=white)](https://threatpulse-mzcrf23h8uy2n34cqpvxs4.streamlit.app) | [Quick Start](#quick-start) | [Results](#results-unsw-nb15) | [Architecture](#architecture)
 
 </div>
 

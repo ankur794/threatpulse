@@ -65,7 +65,7 @@ def render(results: pd.DataFrame):
                 filename = f"threatpulse_{report_type.lower().replace(' ', '_')}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.pdf"
                 st.download_button(
                     label="Download PDF Report",
-                    data=pdf_bytes,
+                    data=bytes(pdf_bytes),
                     file_name=filename,
                     mime="application/pdf",
                     use_container_width=True,
