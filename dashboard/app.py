@@ -90,7 +90,12 @@ def load_detection_results() -> pd.DataFrame:
     if results_path.exists():
         df = pd.read_csv(results_path)
         df["timestamp"] = pd.to_datetime(df["timestamp"], format="mixed")
-        return df
+        # Re-run detection if frequency_score column is missing (added in v1.1)
+        if "frequency_score" not in df.columns:
+            results_path.unlink()
+            logger.info("Re-running detection to add frequency_score column")
+        else:
+            return df
 
     sample_path = settings.data.sample_dir / "sample_flows.csv"
     if sample_path.exists():

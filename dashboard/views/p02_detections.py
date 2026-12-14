@@ -100,7 +100,7 @@ def render(results: pd.DataFrame):
             # --- "Why was this flagged?" SHAP explanation panel ---
             predicted_label = row.get("predicted_label", "Benign")
             if predicted_label != "Benign":
-                with st.expander("Why was this flagged?", expanded=False):
+                with st.expander("Why was this flagged?", expanded=True):
                     try:
                         explainer = _get_explainer()
                         feature_cols = get_feature_columns()
@@ -159,21 +159,28 @@ def render(results: pd.DataFrame):
                         anomaly = float(row.get("anomaly_score", 0.0))
                         class_conf = confidence
                         intel = float(row.get("intel_score", 0.0))
+                        freq = float(row.get("frequency_score", 0.0))
                         risk = float(row.get("risk_score", 0.0))
-                        freq = max(0.0, min(1.0, (risk / 100 - 0.30 * anomaly - 0.25 * class_conf - 0.25 * intel) / 0.20))
+
+                        c_anom = 0.30 * anomaly * 100
+                        c_cls = 0.25 * class_conf * 100
+                        c_int = 0.25 * intel * 100
+                        c_freq = 0.20 * freq * 100
+                        c_total = c_anom + c_cls + c_int + c_freq
 
                         st.markdown("""
                         <div style="color:#64748b;font-size:0.65rem;text-transform:uppercase;letter-spacing:0.1em;font-weight:600;margin:12px 0 6px 0;">Risk Score Breakdown</div>
                         """, unsafe_allow_html=True)
                         breakdown = pd.DataFrame({
-                            "Signal": ["Anomaly", "Classification", "Threat Intel", "Frequency"],
-                            "Weight": ["30%", "25%", "25%", "20%"],
-                            "Raw Value": [f"{anomaly:.3f}", f"{class_conf:.3f}", f"{intel:.3f}", f"{freq:.3f}"],
+                            "Signal": ["Anomaly", "Classification", "Threat Intel", "Frequency", "Total"],
+                            "Weight": ["30%", "25%", "25%", "20%", "100%"],
+                            "Raw Value": [f"{anomaly:.3f}", f"{class_conf:.3f}", f"{intel:.3f}", f"{freq:.3f}", ""],
                             "Contribution": [
-                                f"{0.30 * anomaly * 100:.1f}",
-                                f"{0.25 * class_conf * 100:.1f}",
-                                f"{0.25 * intel * 100:.1f}",
-                                f"{0.20 * freq * 100:.1f}",
+                                f"{c_anom:.1f}",
+                                f"{c_cls:.1f}",
+                                f"{c_int:.1f}",
+                                f"{c_freq:.1f}",
+                                f"{c_total:.1f}",
                             ],
                         })
                         st.dataframe(breakdown, hide_index=True, use_container_width=True)

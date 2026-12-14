@@ -76,6 +76,9 @@ class ThreatDetector:
             anomaly_scores, class_confidences, intel_scores, src_ips, is_attack,
         )
 
+        # Extract frequency scores (computed inside batch_score)
+        frequency_scores = np.array([self.risk_scorer.frequency_score(ip) for ip in src_ips])
+
         # Build results DataFrame
         results = df.copy()
         results["flow_id"] = [str(uuid.uuid4())[:12] for _ in range(len(df))]
@@ -84,6 +87,7 @@ class ThreatDetector:
         results["predicted_label"] = class_labels
         results["classification_confidence"] = class_confidences
         results["intel_score"] = intel_scores
+        results["frequency_score"] = frequency_scores
         results["risk_score"] = risk_scores
         results["severity"] = severities
 

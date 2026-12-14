@@ -612,11 +612,17 @@ Every flagged flow includes a **"Why was this flagged?"** panel with:
 - **MITRE ATT&CK mapping** - clickable link to the relevant technique (e.g. T1498 Network Denial of Service) with tactic label
 - **Risk breakdown table** - shows how the composite risk score was computed (anomaly 30%, classification 25%, threat intel 25%, frequency 20%)
 
-**Example alert explanation:**
+**Example alert (synthetic demo data, Detections page):**
 
-> This flow was classified as DDoS (confidence 98%). Key factors: Flow byte rate (4.521e+06 B/s) is much higher than normal (1247); Forward packets (847 packets) is much higher than normal (12.5); SYN flags (423 count) is much higher than normal (2).
+> This flow was classified as DDoS (confidence 100%). Key factors: Forward packets is 7,169 pkts, much higher than ~39 pkts for normal traffic; Forward bytes is 465.5 KB, much higher than ~7.5 KB for normal traffic; Fwd/Bwd packets ratio is 3,584.50, much higher than ~1.33 for normal traffic.
 >
 > MITRE ATT&CK: T1498 - Network Denial of Service (Impact)
+
+**Example alert (UNSW-NB15 real model):**
+
+> This flow was classified as Exploits (confidence 94%). Key factors: Flow duration is 0.02 ms, much lower than ~780.52 ms for normal traffic; Fwd inter-arrival time is 0 us, much lower than ~8,120 us for normal traffic; Total packets is 2 pkts, much lower than ~18 pkts for normal traffic.
+>
+> MITRE ATT&CK: T1190 - Exploit Public-Facing Application (Initial Access)
 
 The same MITRE mapping and SHAP explanations appear in the **Full Incident Report** PDF for the top 5 highest-risk incidents.
 

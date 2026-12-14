@@ -12,19 +12,20 @@ from loguru import logger
 from models.model_registry import ModelRegistry
 from src.data_pipeline.feature_engineering import get_feature_columns
 
-# Human-readable names and units for the 23 feature columns.
+# Human-readable names and formatting category for the 23 feature columns.
+# Categories: "bytes", "bytes_rate", "packets", "pkt_rate", "duration", "count", "ratio"
 READABLE_NAMES = {
-    "duration": ("Flow duration", "seconds"),
+    "duration": ("Flow duration", "duration"),
     "total_fwd_packets": ("Forward packets", "packets"),
     "total_bwd_packets": ("Backward packets", "packets"),
     "total_fwd_bytes": ("Forward bytes", "bytes"),
     "total_bwd_bytes": ("Backward bytes", "bytes"),
-    "fwd_packets_per_sec": ("Fwd packet rate", "pkt/s"),
-    "bwd_packets_per_sec": ("Bwd packet rate", "pkt/s"),
-    "flow_bytes_per_sec": ("Flow byte rate", "B/s"),
-    "flow_packets_per_sec": ("Flow packet rate", "pkt/s"),
-    "fwd_iat_mean": ("Fwd inter-arrival time", "seconds"),
-    "bwd_iat_mean": ("Bwd inter-arrival time", "seconds"),
+    "fwd_packets_per_sec": ("Fwd packet rate", "pkt_rate"),
+    "bwd_packets_per_sec": ("Bwd packet rate", "pkt_rate"),
+    "flow_bytes_per_sec": ("Flow byte rate", "bytes_rate"),
+    "flow_packets_per_sec": ("Flow packet rate", "pkt_rate"),
+    "fwd_iat_mean": ("Fwd inter-arrival time", "duration"),
+    "bwd_iat_mean": ("Bwd inter-arrival time", "duration"),
     "fin_flag_count": ("FIN flags", "count"),
     "syn_flag_count": ("SYN flags", "count"),
     "rst_flag_count": ("RST flags", "count"),
@@ -38,6 +39,37 @@ READABLE_NAMES = {
     "flag_total": ("Total TCP flags", "count"),
     "syn_fin_ratio": ("SYN/FIN ratio", "ratio"),
 }
+
+
+def _fmt(value: float, category: str) -> str:
+    """Format a numeric value with human-readable units (no scientific notation)."""
+    if category == "bytes":
+        if abs(value) >= 1_000_000:
+            return f"{value / 1_000_000:,.1f} MB"
+        if abs(value) >= 1_000:
+            return f"{value / 1_000:,.1f} KB"
+        return f"{value:,.0f} B"
+    if category == "bytes_rate":
+        if abs(value) >= 1_000_000:
+            return f"{value / 1_000_000:,.1f} MB/s"
+        if abs(value) >= 1_000:
+            return f"{value / 1_000:,.1f} KB/s"
+        return f"{value:,.0f} B/s"
+    if category == "packets":
+        return f"{value:,.0f} pkts"
+    if category == "pkt_rate":
+        return f"{value:,.1f} pkt/s"
+    if category == "duration":
+        if abs(value) < 0.001:
+            return f"{value * 1_000_000:,.0f} us"
+        if abs(value) < 1.0:
+            return f"{value * 1_000:,.1f} ms"
+        return f"{value:,.2f} s"
+    if category == "count":
+        return f"{value:,.0f}"
+    if category == "ratio":
+        return f"{value:,.2f}"
+    return f"{value:,.4f}"
 
 
 def _direction_word(value: float, median: float) -> str:
@@ -125,7 +157,7 @@ class AlertExplainer:
         top_features = []
         for idx in top_indices:
             col = self._feature_cols[idx]
-            readable_name, unit = READABLE_NAMES.get(col, (col, ""))
+            readable_name, category = READABLE_NAMES.get(col, (col, ""))
             raw_val = feature_values.get(col, 0.0)
             median_val = self._benign_medians.get(col, 0.0)
             direction = _direction_word(raw_val, median_val)
@@ -133,10 +165,12 @@ class AlertExplainer:
             top_features.append({
                 "name": col,
                 "readable_name": readable_name,
-                "unit": unit,
+                "category": category,
                 "value": float(raw_val),
+                "value_fmt": _fmt(raw_val, category),
                 "shap_value": float(sv[idx]),
                 "benign_median": float(median_val),
+                "benign_median_fmt": _fmt(median_val, category),
                 "direction": direction,
             })
 
@@ -150,8 +184,8 @@ class AlertExplainer:
                 )
             else:
                 parts.append(
-                    f"{feat['readable_name']} ({feat['value']:.4g} {feat['unit']}) "
-                    f"is {direction} normal ({feat['benign_median']:.4g})"
+                    f"{feat['readable_name']} is {feat['value_fmt']}, "
+                    f"{direction} ~{feat['benign_median_fmt']} for normal traffic"
                 )
 
         summary = (

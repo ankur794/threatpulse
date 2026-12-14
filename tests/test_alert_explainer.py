@@ -83,9 +83,12 @@ class TestAlertExplainer:
             assert "name" in feat
             assert "readable_name" in feat
             assert "value" in feat
+            assert "value_fmt" in feat
             assert "shap_value" in feat
             assert "benign_median" in feat
+            assert "benign_median_fmt" in feat
             assert "direction" in feat
+            assert "category" in feat
             # All numeric values are real numbers (not NaN/None)
             assert feat["value"] is not None
             assert not np.isnan(feat["value"])
@@ -93,6 +96,9 @@ class TestAlertExplainer:
             assert not np.isnan(feat["shap_value"])
             assert feat["benign_median"] is not None
             assert not np.isnan(feat["benign_median"])
+            # Formatted values are non-empty strings without scientific notation
+            assert isinstance(feat["value_fmt"], str) and len(feat["value_fmt"]) > 0
+            assert "e+" not in feat["value_fmt"] and "e-" not in feat["value_fmt"]
 
         # Summary is a non-empty string containing the class name
         assert isinstance(result["summary"], str)
